@@ -1,0 +1,190 @@
+# AXIS release pipeline.
+# Every push to main: check → test → deploy the Apps Script backend (only if it changed) → verify it →
+# publish the app to GitHub Pages (only if the backend step passed or wasn't needed) → verify the site.
+# Credentials live only in GitHub encrypted secrets; nothing secret is written to the site or the logs.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        options: [release, rollback-backend, redeploy-frontend]
+        default: release
+      backend_version:
+        description: "rollback-backend: Apps Script version number to go back to (blank = the one before the current)"
+        required: false
+      ref:
+        description: "redeploy-frontend: commit or tag of the app to publish (blank = latest main)"
+        required: false
+      force_backend:
+        description: "release: deploy the backend even if backend/ didn't change"
+        type: boolean
+        default: false
+
+# One release at a time, never cancelled half-way through.
+concurrency:
+  group: axis-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    if: github.repository == 'kd2littlejohn/kl-journal'
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.d.outputs.backend }}
+      frontend: ${{ steps.d.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: d
+        name: What changed
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ inputs.action }}
+          FORCE: ${{ inputs.force_backend }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            if [ "$ACTION" = "release" ]; then echo "backend=$([ "$FORCE" = true ] && echo true || echo false)" >> $GITHUB_OUTPUT; echo "frontend=true" >> $GITHUB_OUTPUT
+            else echo "backend=false" >> $GITHUB_OUTPUT; echo "frontend=false" >> $GITHUB_OUTPUT; fi
+            exit 0
+          fi
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BEFORE" 2>/dev/null; then files=$(git ls-files); else files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA"); fi
+          echo "$files" | sed 's/^/  changed: /'
+          b=false; f=false
+          echo "$files" | grep -qE '^(backend/|deploy/axis\.json$|deploy/deploy-backend\.mjs$)' && b=true
+          echo "$files" | grep -qE '^(index\.html|sw\.js|manifest\.webmanifest|VERSION|assets/|icons/|ocr/|deploy/build-site\.sh$)' && f=true
+          echo "backend=$b" >> $GITHUB_OUTPUT; echo "frontend=$f" >> $GITHUB_OUTPUT
+          echo "### What changed" >> $GITHUB_STEP_SUMMARY; echo "- Backend: $b" >> $GITHUB_STEP_SUMMARY; echo "- App (GitHub Pages): $f" >> $GITHUB_STEP_SUMMARY
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm ci
+      - name: Syntax check and secret scan
+        run: npm run -s check
+      - name: Server, service worker and deployment tests
+        run: npm test
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Browser tests (app + backend, and app + previous backend)
+        run: |
+          pip install -q playwright
+          python -m playwright install --with-deps chromium >/dev/null
+          SHOTS=$RUNNER_TEMP/shots bash tests/e2e/run.sh
+
+  backend:
+    needs: [changes, test]
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    outputs:
+      deployed: ${{ steps.dep.outputs.deployed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - id: dep
+        name: Deploy Apps Script (same deployment, same URL) and verify
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          AXIS_DEPLOYMENT_ID: ${{ secrets.AXIS_DEPLOYMENT_ID }}
+          ALLOW_NEW_SCOPES: ${{ vars.ALLOW_NEW_SCOPES }}
+        run: |
+          if [ -z "$GOOGLE_REFRESH_TOKEN" ] || [ -z "$AXIS_DEPLOYMENT_ID" ]; then
+            echo "::warning::Backend changed but deployment secrets aren't set up yet, so the backend was NOT deployed. See DEPLOYMENT.md (one-time setup)."
+            echo "deployed=skipped" >> $GITHUB_OUTPUT; exit 0
+          fi
+          node deploy/deploy-backend.mjs deploy
+          echo "deployed=true" >> $GITHUB_OUTPUT
+
+  frontend:
+    needs: [changes, test, backend]
+    # publish only when the backend step passed or wasn't needed
+    if: >-
+      always() && needs.changes.outputs.frontend == 'true' && needs.test.result == 'success' &&
+      (needs.backend.result == 'success' || needs.backend.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pages: write, id-token: write }
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: mode
+        name: Check GitHub Pages is set to publish from Actions
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          t=$(gh api repos/${{ github.repository }}/pages --jq .build_type 2>/dev/null || echo unknown)
+          echo "type=$t" >> $GITHUB_OUTPUT
+          if [ "$t" = "legacy" ]; then echo "::warning::GitHub Pages still publishes straight from the main branch, so the app went live on push (before the backend). Switch Settings › Pages › Source to 'GitHub Actions' (DEPLOYMENT.md, step 6)."; fi
+      - name: Build site (app files only)
+        if: steps.mode.outputs.type != 'legacy'
+        run: bash deploy/build-site.sh
+      - uses: actions/configure-pages@v5
+        if: steps.mode.outputs.type != 'legacy'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.mode.outputs.type != 'legacy'
+        with: { path: _site }
+      - id: pages
+        if: steps.mode.outputs.type != 'legacy'
+        uses: actions/deploy-pages@v4
+      - name: Verify the live site
+        if: steps.mode.outputs.type != 'legacy'
+        run: |
+          url=$(jq -r .siteUrl deploy/axis.json)
+          for i in $(seq 1 30); do
+            if curl -fsSL "${url}?v=${GITHUB_SHA}" | grep -q "commit:'${GITHUB_SHA}'"; then echo "Live site is this build ($url)"; echo "- App live: ${GITHUB_SHA:0:7}" >> $GITHUB_STEP_SUMMARY; exit 0; fi
+            sleep 10
+          done
+          echo "::error::The site didn't show this build within 5 minutes."; exit 1
+
+  rollback-backend:
+    if: github.repository == 'kd2littlejohn/kl-journal' && github.event_name == 'workflow_dispatch' && inputs.action == 'rollback-backend'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Point the deployment back at an earlier version (code only; data is not changed)
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          AXIS_DEPLOYMENT_ID: ${{ secrets.AXIS_DEPLOYMENT_ID }}
+        run: node deploy/deploy-backend.mjs rollback ${{ inputs.backend_version }}
+
+  redeploy-frontend:
+    if: github.repository == 'kd2littlejohn/kl-journal' && github.event_name == 'workflow_dispatch' && inputs.action == 'redeploy-frontend'
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pages: write, id-token: write }
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.ref || github.sha }}' }
+      - name: Build site
+        run: |
+          if [ -x deploy/build-site.sh ]; then GITHUB_SHA=$(git rev-parse HEAD) bash deploy/build-site.sh
+          else mkdir _site && cp -R index.html sw.js manifest.webmanifest .nojekyll assets icons ocr _site/ 2>/dev/null || true; fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+      - id: pages
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,11 @@
+{
+  "name": "axis",
+  "private": true,
+  "description": "AXIS: tests and release tooling (the app itself has no build step)",
+  "type": "commonjs",
+  "scripts": {
+    "check": "node deploy/check-syntax.mjs && bash deploy/scan-secrets.sh",
+    "test": "node --test tests/server/*.test.js tests/sw.test.js tests/deploy/*.test.js"
+  },
+  "devDependencies": { "acorn": "8.14.0" }
+}
