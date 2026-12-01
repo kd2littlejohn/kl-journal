@@ -41,7 +41,7 @@ jobs:
       backend: ${{ steps.d.outputs.backend }}
       frontend: ${{ steps.d.outputs.frontend }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
       - id: d
         name: What changed
@@ -69,15 +69,15 @@ jobs:
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
       - run: npm ci
       - name: Syntax check and secret scan
         run: npm run -s check
       - name: Server, service worker and deployment tests
         run: npm test
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with: { python-version: '3.12' }
       - name: Browser tests (app + backend, and app + previous backend)
         run: |
@@ -93,9 +93,9 @@ jobs:
     outputs:
       deployed: ${{ steps.dep.outputs.deployed }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
       - id: dep
         name: Deploy Apps Script (same deployment, same URL) and verify
         env:
@@ -124,7 +124,7 @@ jobs:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: mode
         name: Check GitHub Pages is set to publish from Actions
         env: { GH_TOKEN: '${{ github.token }}' }
@@ -158,9 +158,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
       - name: Point the deployment back at an earlier version (code only; data is not changed)
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
@@ -177,7 +177,7 @@ jobs:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: { ref: '${{ inputs.ref || github.sha }}' }
       - name: Build site
         run: |
