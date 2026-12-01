@@ -551,6 +551,20 @@ html[data-theme=rose][data-mode=light]{color-scheme:light;--bg:#f8f1ef;--card:#f
 html[data-mode=light] .hero::after{background:linear-gradient(180deg,rgba(20,20,17,0) 0%,rgba(20,20,17,.35) 55%,var(--page) 100%)}
 html[data-mode=light] .stbadge.scripture{color:#3b352b;border-color:rgba(59,53,43,.45)}html[data-mode=light] .stbadge.pub{color:#6b5527;border-color:rgba(107,85,39,.5)}html[data-mode=light] .stbadge.fact{color:#2e5574;border-color:rgba(46,85,116,.45)}html[data-mode=light] .stbadge.sugg{color:#5b4690;border-color:rgba(91,70,144,.5)}
 html[data-mode=light] body.has-hero header.solid{box-shadow:0 1px 0 var(--line)}html[data-mode=light] .famev.busy{background:repeating-linear-gradient(135deg,transparent 0 8px,rgba(var(--acc-rgb),.08) 8px 16px),var(--card)}
+
+/* AXIS Notifications */
+header #axbell{order:4;position:relative}header .axbell.hide{display:none}.axbadge{position:absolute;top:-5px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--danger);color:#fff;font:700 11px/18px Inter,system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px var(--bg)}
+body.has-hero header:not(.solid) #axbell{background:rgba(20,20,17,.42);border-color:rgba(var(--acc-rgb),.22);color:#f5f0e6}
+.ntrow{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}.ntrow:first-of-type{border-top:0}.nth+.ntrow{border-top:0}
+.ntdot{width:8px;height:8px;border-radius:50%;margin-top:8px;flex:none;background:transparent}.ntrow.unread .ntdot{background:var(--acc)}
+.ntmain{flex:1;min-width:0;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;display:grid;gap:2px}.ntmain b{font-weight:600}.ntrow:not(.unread) .ntmain b{font-weight:500;color:var(--mute)}.ntmain span{font-size:14px}.ntmain small{font-size:12px;color:var(--mute)}
+.ntx{min-width:36px;min-height:36px}.nth{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:0 0 4px;font-weight:600}
+.ntfil .chip[aria-pressed=true],.ntq .chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.ntpush{border-color:rgba(var(--acc-rgb),.55)}.ntpush b{display:block;margin-bottom:4px}
+.ntck{margin:8px 0}.ntck input{width:20px;height:20px;min-height:0;flex:none;accent-color:var(--acc)}.ntcat{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.ntcat select{width:auto;min-width:9.5em;flex:none}
+.ntq{border:1px solid var(--gline);border-radius:12px;padding:10px;margin:8px 0;display:grid;gap:8px}.ntq .chip{min-width:36px;padding:0 8px}.ntqt{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end}.ntqt .lnkg{grid-column:1/-1;justify-self:start}
+.asgrow.focus{background:rgba(var(--acc-rgb),.10);border-radius:10px}.asgst{font-weight:600}.asgst.s-done{color:var(--gold,var(--acc))}.asgact{flex-wrap:wrap;justify-content:flex-end;max-width:52%}
+@media(max-width:420px){.asgrow{flex-wrap:wrap}.asgact{max-width:100%;width:100%;justify-content:flex-start;padding-left:16px}}
 </style>
 </head>
 <body>
@@ -3297,7 +3311,7 @@ async function loadDay(date,force){
   if(cur&&cur.state==='ok'){cur.busy=true}else{CAL[date]={state:'loading'}}paintCal();
   try{const r=await eventsFor(date,addDays(date,1),null,120000,force);r.events=r.events.filter(e=>e.all?(e.s<=date&&(!e.en||e.en>date)):ymd(new Date(e.s))===date);
     r.events.sort((a,b)=>(b.all-a.all)||(a.s<b.s?-1:1));CAL[date]={state:'ok',at:Date.now(),...r}}
-  catch(e){CAL[date]={state:'err',err:e}}
+  catch(e){CAL[date]={state:'err',err:e,at:Date.now()}}
   if(S.tab==='today'&&S.date===date)paintCal();if(S.tab==='spiritual'&&S.date===date&&!(document.activeElement&&main.contains(document.activeElement)&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))){const y=scrollY;render();scrollTo(0,y)}}
 function calStamp(){const c=CAL[S.date];const r=document.querySelector('#calstamp');if(!r)return;r.innerHTML=(c&&c.busy?'Refreshing…':c&&c.state==='ok'?'Updated '+esc(new Date(c.at).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})):'')+' <button class="btn sm" data-act="calretry" aria-label="Refresh calendar" style="min-height:34px;padding:0 10px;margin-left:6px">↻</button>'}
 function calHTML(){
@@ -3627,15 +3641,15 @@ function render(){
   else if(S.tab==='today'){$('#title').textContent=S.date===today()?'Today':fmtDate(S.date,{weekday:'long'});$('#sub').textContent=fmtDate(S.date,{weekday:'long',month:'long',day:'numeric',year:'numeric'})+(S.date===today()?'':' · tap › to come back')}
   else if(S.tab==='spiritual'){$('#title').textContent='Spiritual';$('#sub').textContent=fmtDate(S.date,{weekday:'long',month:'long',day:'numeric'})+(S.date===today()?'':' · tap › to come back')}
   else if(S.tab==='plan'){$('#title').textContent='Plan';const cyc=S.view==='cycle'&&schedule().mode==='cycle'&&schedule().s1;$('#sub').textContent=S.seg==='week'?(cyc?'Cycle from '+fmtDate(S.cyc,{month:'long',day:'numeric'}):'Week of '+fmtDate(S.week,{month:'long',day:'numeric'})):S.seg==='month'?parse(S.month+'-01').toLocaleDateString(undefined,{month:'long',year:'numeric'}):tasks().filter(t=>!t.done).length+' open tasks'}
-  else{$('#title').textContent={home:'AXIS',brs:'Reading schedule',logs:'Logs',entries:'Journal entries',setup:'More',sessions:'Sessions',help:'How to use',family:'AXIS Family',welcome:'Welcome'}[S.tab];$('#sub').textContent={home:fmtDate(today(),{weekday:'long',month:'long',day:'numeric',year:'numeric'}),brs:'Bible Reading Schedule',entries:'Tap any entry to open it',logs:'Optional · only if tracking helps',setup:'',sessions:'Private · only you can see these',help:'Tap a topic to open it',family:'Individual lives. Shared purpose.',welcome:'Set up AXIS your way'}[S.tab]}
+  else{$('#title').textContent={home:'AXIS',brs:'Reading schedule',logs:'Logs',entries:'Journal entries',setup:'More',sessions:'Sessions',help:'How to use',family:'AXIS Family',welcome:'Welcome',notifs:'Notifications'}[S.tab];$('#sub').textContent={home:fmtDate(today(),{weekday:'long',month:'long',day:'numeric',year:'numeric'}),brs:'Bible Reading Schedule',entries:'Tap any entry to open it',logs:'Optional · only if tracking helps',setup:'',sessions:'Private · only you can see these',help:'Tap a topic to open it',family:'Individual lives. Shared purpose.',welcome:'Set up AXIS your way',notifs:'Assignments, reminders and family updates'}[S.tab]}
   const wasOpen=[...document.querySelectorAll('details.more')].map(x=>x.open);
   if(S.tab!=='journal'){S.jopen=null;S.jnew=null}
   const HERO=heroFor();
   document.body.classList.toggle('has-hero',!!HERO);$('#herozone').innerHTML=HERO;heroHdr();
-  axApplyMods();$('#main').innerHTML=mrBanner()+(S.tab==='home'||S.tab==='family'?famSwitchHTML():'')+(S.tab==='journal'||S.tab==='sessions'?rfSeg():'')+({welcome:vWelcome,family:vFamily,home:vHome,brs:vBRS,today:vToday,journal:vJournal,spiritual:vSpiritual,entries:vEntries,plan:vPlan,logs:vLogs,move:vMove,mreset:vMreset,study:vStudy,setup:vSetup,sessions:vSessions,help:vHelp})[S.tab]();
+  axApplyMods();$('#main').innerHTML=mrBanner()+(S.tab==='home'||S.tab==='family'?famSwitchHTML():'')+(S.tab==='journal'||S.tab==='sessions'?rfSeg():'')+({welcome:vWelcome,family:vFamily,home:vHome,brs:vBRS,today:vToday,journal:vJournal,spiritual:vSpiritual,entries:vEntries,plan:vPlan,logs:vLogs,move:vMove,mreset:vMreset,study:vStudy,setup:vSetup,sessions:vSessions,help:vHelp,notifs:vNotifs})[S.tab]();try{ntBell()}catch(e){}
   document.querySelectorAll('details.more').forEach((x,i)=>{if(wasOpen[i]&&S._lastTab===S.tab+S.date)x.open=true});S._lastTab=S.tab+S.date;
   main.querySelectorAll('textarea.write').forEach(grow);main.querySelectorAll('textarea.awrap').forEach(asz);hydrateAudio();vcHydrate(main);if(S.tab==='setup')vcStoreLine();
-  if(MCP&&S.tab==='home'){const td=today();const st=$('#hcalst');if(st&&CAL[td]&&CAL[td].at)st.textContent='updated '+new Date(CAL[td].at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});const need=!CAL[td]||CAL[td].state!=='ok'||Date.now()-CAL[td].at>120000;if(need)loadDay(td).then(()=>{if(S.tab==='home'&&!(document.activeElement&&main.contains(document.activeElement)&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))){const y=scrollY;render();scrollTo(0,y)}});const ss=SESSEV;loadSessEv().then(()=>{if(S.tab==='home'&&SESSEV!==ss&&SESSEV&&SESSEV.state==='ok'){const y=scrollY;render();scrollTo(0,y)}})}
+  if(MCP&&S.tab==='home'){const td=today();const st=$('#hcalst');if(st&&CAL[td]&&CAL[td].at)st.textContent='updated '+new Date(CAL[td].at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});const c0=CAL[td],need=!c0||(c0.state==='err'?Date.now()-(c0.at||0)>60000:c0.state==='ok'?Date.now()-c0.at>120000:c0.state!=='loading');if(need)loadDay(td).then(()=>{if(S.tab==='home'&&!(document.activeElement&&main.contains(document.activeElement)&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))){const y=scrollY;render();scrollTo(0,y)}});const ss=SESSEV;loadSessEv().then(()=>{if(S.tab==='home'&&SESSEV!==ss&&SESSEV&&SESSEV.state==='ok'){const y=scrollY;render();scrollTo(0,y)}})}
   if(MCP){if(S.tab==='spiritual')loadDay(S.date);if(S.tab==='today'&&(S.seg||'day')==='day'){calStamp();loadDay(S.date)}if(S.tab==='sessions')loadSessEv();if(S.tab==='setup'&&(!CALS||Date.now()-CALSAT>300000)&&!S._calLoading&&(S._calLoading=true))getCals().finally(()=>{S._calLoading=false}).then(()=>{if(S.tab==='setup'){const y=scrollY;render();scrollTo(0,y)}}).catch(e=>{CALSERR=e;const c=$('#calsel');if(c)c.innerHTML='<p class="calnote">'+esc(calErrText(e)[0])+'</p>'})}
   if(S.tab==='logs'){wro?.disconnect();wro=new ResizeObserver(drawWeight);wro.observe($('#wfig'))}
   if(S.tab==='setup')$('#modeNote').textContent=mode==='remote'?'Your journal saves to your Claude account and follows you to any device where you open this page. A downloaded backup is still a good idea once a month.':(driveOn()?'Entries are saved on this device and backed up to your Google Drive (folder “KL Journal”), so they come back if you lose the phone. Voice recordings stay on this device.':'Entries are saved in this browser only. Download a backup regularly — clearing browser data erases them. Voice recordings are not in the backup file; they stay on this device.');
@@ -4224,7 +4238,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
     if(a==='pair'){AXPAIR=await axCall('pair_create');redraw();setTimeout(()=>{AXPAIR=null;if(S.tab==='setup'){const y2=scrollY;render();scrollTo(0,y2)}},300000);return}
     if(a==='switch'||a==='out'||a==='outwipe'){flushAll();await axPush();
       if(a==='outwipe'){if(AXQ.size||AXSYNC.st!=='ok'){capToast('Some changes haven’t reached your account yet. Connect to the internet and try again.',null);return}if(!arm('Tap again: remove my data from this device'))return}
-      try{await axCall('signout')}catch(_){}if(a==='outwipe')await axWipeLocal();axSetAcct(null);location.reload();return}
+      try{await axCall('signout',{device:mrDev()})}catch(_){}try{await caches.delete('ax-sw')}catch(_){}if(a==='outwipe')await axWipeLocal();axSetAcct(null);location.reload();return}
     if(a==='color'){await axCall('profile',{color:b.dataset.k});AXME=Object.assign(AXME||{},{color:b.dataset.k});await axLoadFamily();return}
     if(a==='chpass'||a==='newrec'||a==='chfid'){const k=a==='chpass'?'pass':a==='newrec'?'rec':'fid';AXCHG=AXCHG===k?null:k;AXNEWREC=null;redraw();return}
     if(a==='nofid'){if(!arm('Tap again: stop using '+axBio()))return;const me=(await axCall('me')).me,bundle=JSON.parse(me.keys);delete bundle.pk;delete bundle.pksalt;
@@ -4324,7 +4338,7 @@ function famRepeatText(r){if(!r)return '';const n=r.n||1,W=['Sun','Mon','Tue','W
   return t+(r.until?' until '+fmtDate(r.until,{month:'short',day:'numeric',year:'numeric'}):'')}
 
 // ---------- reminders: shared events join the task reminders (in the app, and pushed when AXIS is closed) ----------
-function famReminders(){const out=[],now=Date.now(),me=famMe(),td=today();if(!me)return out;
+function famReminders(){const out=[],now=Date.now(),me=famMe(),td=today();if(!me||(typeof ntOn==='function'&&ntOn()))return out;
   famAll().forEach(ev=>{if(ev.vis==='busy'||!ev.remind||ev.allday||!(ev.who||[]).some(w=>axIdEq(w,me))||(ev.rsvp||{})[axIdK(me)]==='no')return;
     famOcc(ev,td,addDays(td,7)).forEach(o=>{const at=o.s.getTime()-ev.remind*60000;if(at>now-60000)out.push({id:'fam-'+ev.id,at,t:('Family: '+ev.title).slice(0,120)})})});return out}
 if(typeof tkReminders==='function'){const _tk=tkReminders;tkReminders=function(){let a=[];try{a=_tk()}catch(e){}try{a=a.concat(famReminders())}catch(e){}return a.sort((x,y)=>x.at-y.at).slice(0,100)}}
@@ -4724,17 +4738,18 @@ const hhOverdue=o=>!o.done&&o.day<today();
 function hhBalance(sub){const k=axIdK(sub);const earned=hhOf('done').filter(d=>d.ok&&axIdEq(d.by,k)).reduce((a,d)=>a+(d.amount||0),0),paid=hhOf('pay').filter(p=>axIdEq(p.sub,k)).reduce((a,p)=>a+p.amount,0);return {earned,paid,owed:earned-paid}}
 const hhAllowanceOn=()=>hhOf('chore').some(c=>c.amount>0)||hhOf('pay').length>0;
 // chore reminders join the push schedule for the person whose turn it is
-function hhReminders(){const out=[],now=Date.now(),td=today(),H={morning:'08:00',afternoon:'15:30',evening:'19:00',any:'17:00'};
+function hhReminders(){if(typeof ntOn==='function'&&ntOn())return [];const out=[],now=Date.now(),td=today(),H={morning:'08:00',afternoon:'15:30',evening:'19:00',any:'17:00'};
   hhOccur(td,addDays(td,2)).forEach(o=>{if(!o.c.remind||o.done||!hhMine(o.c,o.day))return;const at=new Date(o.day+'T'+H[o.c.win||'any']).getTime();if(at>now-60000)out.push({id:'chore-'+o.c.id,at,t:('Chore: '+o.c.title).slice(0,120)})});return out}
 if(typeof tkReminders==='function'){const _t=tkReminders;tkReminders=function(){let a=[];try{a=_t()}catch(e){}try{a=a.concat(hhReminders())}catch(e){}return a.sort((x,y)=>x.at-y.at).slice(0,100)}}
 
 // ---------- hub sections ----------
-const HHSECS=[['calendar','Calendar'],['chores','Chores'],['lists','Lists'],['board','Board'],['goals','Goals']];
+const HHSECS=[['calendar','Calendar'],['assign','Assignments'],['chores','Chores'],['lists','Lists'],['board','Board'],['goals','Goals']];
 function hhSecBar(){const s=S.fsec||'calendar',due=hhOccur(addDays(today(),-7),today()).filter(o=>!o.done&&hhMine(o.c,o.day)).length,unseen=hhOf('note').filter(n=>!(n.seen||[]).some(x=>axIdEq(x,famMe()))&&!axIdEq(n.owner,famMe())).length;
-  return `<div class="hhsec" role="tablist" aria-label="AXIS Family">${HHSECS.map(([k,l])=>`<button role="tab" data-hhsec="${k}" aria-selected="${s===k}">${l}${k==='chores'&&due?` <b class="hhbadge">${due}</b>`:''}${k==='board'&&unseen?` <b class="hhbadge">${unseen}</b>`:''}</button>`).join('')}</div>`}
+  return `<div class="hhsec" role="tablist" aria-label="AXIS Family">${HHSECS.filter(([k])=>k!=='assign'||(typeof ntOn==='function'&&ntOn())).map(([k,l])=>`<button role="tab" data-hhsec="${k}" aria-selected="${s===k}">${l}${k==='chores'&&due?` <b class="hhbadge">${due}</b>`:''}${k==='board'&&unseen?` <b class="hhbadge">${unseen}</b>`:''}${k==='assign'&&asgOpenN()?` <b class="hhbadge">${asgOpenN()}</b>`:''}</button>`).join('')}</div>`}
+const asgOpenN=()=>{try{return asgMine().filter(a=>a.status==='assigned'||asgOver(a)).length}catch(e){return 0}};
 function hhView(){hhLoad();const s=S.fsec;if(S.hhedit)return hhEditorHTML();if(S.hhcap)return hhCapHTML();
   const st=HHERR?`<p class="calnote">⚠ ${esc(HHERR)}</p>`:'';
-  return st+(s==='chores'?hhChoresHTML():s==='lists'?hhListsHTML():s==='board'?hhBoardHTML():hhGoalsHTML())}
+  return st+(s==='assign'?asgHTML():s==='chores'?hhChoresHTML():s==='lists'?hhListsHTML():s==='board'?hhBoardHTML():hhGoalsHTML())}
 
 // ---------- Chores ----------
 function hhChoreRow(o,opts={}){const c=o.c,me=famMe(),mine=hhMine(c,o.day),d=o.done,od=hhOverdue(o);
@@ -5158,6 +5173,191 @@ document.addEventListener('change',e=>{const el=e.target,D=el.dataset||{};if(!do
   if(D.sprq){R.quiet=Object.assign({},R.quiet,{[D.sprq]:el.checked});save('settings');return}},true);
 document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&'spgrowtog' in d.dataset)S.spgrow=d.open},true);
 // ================= /AXIS Spiritual Life =================
+// ================= AXIS Notifications =================
+// The bell, the notification center, notification settings, and "Assign a responsibility" with tracking.
+// Notifications are created by the family's Apps Script, which decides who receives what and when (quiet hours,
+// summaries, reminders). Read status lives there too, so it matches on every device. Pushes carry no content: the
+// service worker asks the server for this device's new notifications (using the session saved below) and shows them.
+let NT=(()=>{try{return JSON.parse(localStorage.getItem(nsk('axis-nt'))||'null')||{items:[],unread:0,at:0}}catch(e){return {items:[],unread:0,at:0}}})();
+let NTLOAD=null,NTERR='',NTP=null,NTPERR='',NTMSG='';
+// NTSUP: does the family's Apps Script have this update yet? Until it does, nothing here shows and the
+// device keeps scheduling its own family reminders exactly as before (checked again every few hours).
+let NTSUP=(()=>{try{const v=JSON.parse(localStorage.getItem('axis-nt-sup')||'null');return v&&Date.now()-v.at<6*3600e3?v.ok:null}catch(e){return null}})();
+const ntSupSet=ok=>{NTSUP=ok;try{localStorage.setItem('axis-nt-sup',JSON.stringify({ok,at:Date.now()}))}catch(e){}};
+const ntOn=()=>typeof famOn==='function'&&famOn()&&!window.claude&&NTSUP!==false;
+const ntSave=()=>{try{localStorage.setItem(nsk('axis-nt'),JSON.stringify(NT))}catch(e){}};
+const ntUI=()=>{try{return JSON.parse(localStorage.getItem(nsk('axis-nt-ui'))||'{}')}catch(e){return {}}};
+const ntUISave=u=>{try{localStorage.setItem(nsk('axis-nt-ui'),JSON.stringify(u))}catch(e){}};
+const NTCATS=[['assignments','Assignments'],['household','Household & chores'],['spiritual','Spiritual activities'],['calendar','Family calendar'],['reminders','Reminders & deadlines'],['completions','Completed responsibilities'],['announcements','Family announcements'],['goals','Shared goals & projects'],['shopping','Shopping lists']];
+const ntCatL=c=>(NTCATS.find(x=>x[0]===c)||[0,'Update'])[1];
+const ASGCATS=[['household','Household'],['spiritual','Spiritual activity'],['bible','Bible reading'],['meeting','Meeting preparation'],['ministry','Ministry preparation'],['school','School'],['personal','Personal'],['other','Other']];
+const asgCatL=c=>(ASGCATS.find(x=>x[0]===c)||ASGCATS[0])[1];
+const ASGST={assigned:'Assigned',viewed:'Viewed',ack:'Acknowledged',progress:'In progress',done:'Completed'};
+function ntAgo(t){const m=Math.round((Date.now()-t)/60000);if(m<1)return 'Just now';if(m<60)return m+' min ago';const h=Math.round(m/60);if(h<24)return h+' hour'+(h>1?'s':'')+' ago';const d=Math.round(h/24);return d===1?'Yesterday':d<7?d+' days ago':new Date(t).toLocaleDateString([],{month:'short',day:'numeric'})}
+function ntRedraw(){if(S.tab==='notifs'||(S.tab==='family'&&S.fsec==='assign')){const busy=document.activeElement&&main.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);if(!busy){const y=scrollY;render();scrollTo(0,y)}}else ntBell()}
+async function ntLoad(force){if(!ntOn())return;if(NTLOAD)return NTLOAD;if(!force&&Date.now()-NT.at<45000)return;
+  NTLOAD=(async()=>{try{const r=await axCall('notif_list');NT={items:r.items||[],unread:r.unread||0,at:Date.now()};NTERR='';ntSave();if(NTSUP!==true)ntSupSet(true)}
+    catch(e){const c=e&&(e.code||e.message)||'';if(/unknown_op/.test(c)||/unknown_op/.test(String(e&&e.message||''))){ntSupSet(false);if(S.tab==='notifs')S.tab='home';if(S.fsec==='assign')S.fsec='calendar';render()}else NTERR=axErrTxt(e)}finally{NTLOAD=null}ntRedraw()})();return NTLOAD}
+function ntApply(r){if(r&&r.items){NT={items:r.items,unread:r.unread||0,at:Date.now()};ntSave()}ntRedraw()}
+// the bell in the header, with the unread count (hidden if this person turned in-app badges off)
+function ntBell(){let b=document.getElementById('axbell');if(!b){const nx=document.getElementById('next');if(!nx)return;nx.insertAdjacentHTML('afterend','<button class="ib axbell hide" id="axbell" aria-label="Notifications"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10a6 6 0 1 1 12 0c0 4.5 1.6 6.4 2.3 7.1.3.3.1.9-.4.9H4.1c-.5 0-.7-.6-.4-.9C4.4 16.4 6 14.5 6 10z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg><b class="axbadge"></b></button>');b=document.getElementById('axbell')}
+  const on=ntOn();b.classList.toggle('hide',!on);if(!on)return;const n=ntBadgeOn()?NT.unread||0:0,bd=b.querySelector('.axbadge');bd.textContent=n>99?'99+':n?String(n):'';bd.style.display=n?'':'none';
+  b.setAttribute('aria-label',n?'Notifications, '+n+' unread':'Notifications');b.setAttribute('aria-current',S.tab==='notifs'?'page':'false')}
+const ntBadgeOn=()=>!(NTP&&NTP.inapp===false)&&ntUI().inapp!==false;
+// the service worker needs this device's session to collect notifications when a push arrives
+async function ntSwSync(){if(!('caches' in window))return;try{const c=await caches.open('ax-sw');
+  if(ntOn()&&axSess()&&mrPush().on){const cf=axCfg();await c.put('./ax-sw.json',new Response(JSON.stringify({url:cf.url,s:AXACCT.s,device:mrDev()})))}else await c.delete('./ax-sw.json')}catch(e){}}
+// if this person turned notifications off for AXIS in the phone's settings, take the device off the server's list
+async function ntPermCheck(){try{const p=mrPush();if(p.on&&'Notification' in window&&Notification.permission!=='granted'){await mrPushOff();ntSwSync()}}catch(e){}}
+
+// ---------- opening what a notification is about ----------
+async function ntOpen(id){const n=(NT.items||[]).find(x=>x.id===id);if(!n)return;if(!n.read){n.read=true;NT.unread=Math.max(0,(NT.unread||0)-1);ntSave();axCall('notif_read',{ids:[id]}).then(ntApply).catch(()=>{})}
+  ntGo(n.ref||{})}
+function ntGo(ref){const k=ref.kind;S.nset=false;
+  if(k==='assign'){S.tab='family';S.fsec='assign';S.asgfocus=ref.id;S.hhedit=null;S.fopen=null}
+  else if(k==='chore'){S.tab='family';S.fsec='chores';S.fopen=null}
+  else if(k==='note'){S.tab='family';S.fsec='board';S.fopen=null}
+  else if(k==='goal'){S.tab='family';S.fsec='goals';S.hhg=ref.id;S.fopen=null}
+  else if(k==='shop'){S.tab='family';S.fsec='lists';S.fopen=null}
+  else if(k==='event'){S.tab='family';S.fsec='calendar';S.fopen=typeof famFind==='function'&&famFind(ref.id)?{id:ref.id,day:ref.day||today()}:null}
+  else S.tab='notifs';
+  render();scrollTo(0,0);if(S.tab==='family'){try{famLoad(true)}catch(e){}}}
+
+// ---------- the notification center ----------
+function vNotifs(){if(!ntOn())return `<div class="card"><h2>Notifications</h2><p class="calnote">Sign in with your Google account in More › Account &amp; family to get family notifications.</p></div>`;
+  ntLoad();if(S.nset)return ntSettingsHTML();
+  const f=S.nf||'all',items=(NT.items||[]).filter(n=>f==='all'||(f==='unread'?!n.read:n.cat===f)),cats=[...new Set((NT.items||[]).map(n=>n.cat))];
+  const row=n=>`<div class="ntrow${n.read?'':' unread'}"><span class="ntdot" aria-hidden="true"></span><button class="ntmain" data-ntopen="${esc(n.id)}"><b>${esc(n.title)}</b><span>${esc(n.body)}</span><small>${esc(ntAgo(n.created))} · ${esc(ntCatL(n.cat))}</small></button>
+    <span class="hhact">${n.read?'':`<button class="lnkg" data-ntread="${esc(n.id)}">Mark read</button>`}<button class="lnkg ntx" data-ntdis="${esc(n.id)}" aria-label="Dismiss: ${esc(n.title)}">✕</button></span></div>`;
+  const fresh=items.filter(n=>!n.read),old=items.filter(n=>n.read);
+  return `${ntPushCardHTML()}<div class="card"><div class="chd"><h2>Notifications</h2><small>${NT.unread?NT.unread+' new':'All caught up'}</small></div>
+    <div class="chips"><button class="chip sm" data-ntall${NT.unread?'':' disabled'}>Mark all read</button><button class="chip sm" data-ntset>Settings</button>${(NT.items||[]).length?'<button class="chip sm" data-ntclear>Clear history</button>':''}</div>
+    ${NTERR?`<p class="calnote">⚠ ${esc(NTERR)}</p>`:''}
+    <div class="chips ntfil" role="group" aria-label="Show" style="margin-top:10px">${[['all','All'],['unread','Unread']].concat(NTCATS.filter(c=>cats.includes(c[0]))).map(([k,l])=>`<button class="chip sm" data-ntf="${k}" aria-pressed="${f===k}">${esc(l)}</button>`).join('')}</div></div>
+    ${fresh.length?`<div class="card"><h3 class="nth">New</h3>${fresh.map(row).join('')}</div>`:''}
+    ${old.length?`<div class="card"><h3 class="nth">Earlier</h3>${old.map(row).join('')}</div>`:''}
+    ${!items.length?`<p class="calnote" style="text-align:center;margin:24px 0">${f==='all'?'No notifications yet. When someone assigns you something, it shows up here.':'Nothing here.'}</p>`:''}`}
+// offered once, never pushed on anyone: notifications are only requested when the person taps "Turn on"
+function ntPushCardHTML(){const p=mrPush(),u=ntUI();if(p.on||u.nopush)return '';
+  if(!mrPushCan())return mrIOS()&&!mrStandalone()?`<div class="card ntpush"><b>Get alerts on this iPhone</b><p class="calnote">iPhone and iPad show notifications only from AXIS on the Home Screen: in Safari tap <b>Share › Add to Home Screen</b>, open AXIS from that icon, then turn notifications on here (iOS 16.4 or later).</p><button class="lnkg" data-ntnopush>Not now</button></div>`:'';
+  if('Notification' in window&&Notification.permission==='denied')return `<div class="card ntpush"><b>Notifications are blocked</b><p class="calnote">${mrIOS()?'Turn them on in iPhone Settings › Notifications › AXIS':'Allow notifications for this site in your browser settings'}, then come back here.</p><button class="lnkg" data-ntnopush>Hide</button></div>`;
+  return `<div class="card ntpush"><b>Get alerts when AXIS is closed</b><p class="calnote">New assignments, reminders and family updates, on this device.</p><div class="chips"><button class="btn sm pri" data-ntpushon>Turn on notifications</button><button class="chip sm" data-ntnopush>Not now</button></div><p class="calnote" id="mrpushmsg" aria-live="polite"></p></div>`}
+
+// ---------- settings ----------
+async function ntPrefsLoad(){try{const r=await axCall('nprefs_get');NTP=r.prefs;NTP._email=r.email;NTPERR=''}catch(e){NTPERR=axErrTxt(e)}ntRedraw()}
+function ntSettingsHTML(){if(!NTP){if(!NTPERR)ntPrefsLoad();return `<div class="card"><button class="lnkg" data-ntback>‹ Notifications</button><h2>Notification settings</h2><p class="calnote">${NTPERR?'⚠ '+esc(NTPERR):'Loading…'}</p></div>`}
+  const P=NTP,p=mrPush(),D=['S','M','T','W','T','F','S'],sel=(k,v,opts)=>`<select data-ntp="${k}">${opts.map(([x,l])=>`<option value="${x}"${String(v)===String(x)?' selected':''}>${esc(l)}</option>`).join('')}</select>`;
+  const dev=!mrPushCan()?`<p class="calnote">${mrIOS()&&!mrStandalone()?'Open AXIS from its Home Screen icon to get notifications on this device (iOS 16.4 or later).':'This browser can’t receive push notifications.'}</p>`
+    :('Notification' in window&&Notification.permission==='denied')?`<p class="calnote">Notifications are blocked for AXIS on this device. ${mrIOS()?'Turn them on in iPhone Settings › Notifications › AXIS.':'Allow them in your browser’s site settings.'}</p>`
+    :p.on?`<p class="calnote">On for this device.</p><div class="chips"><button class="chip sm" data-nttest>Send a test</button><button class="chip sm" data-ntpushoff>Turn off on this device</button></div>`
+    :`<div class="chips"><button class="btn sm pri" data-ntpushon>Turn on for this device</button></div>`;
+  return `<div class="card"><button class="lnkg" data-ntback>‹ Notifications</button><h2>Notification settings</h2><p class="calnote">These are yours alone; each family member chooses their own.</p></div>
+  <div class="card"><h3 class="nth">This device</h3>${dev}<p class="calnote" id="mrpushmsg" aria-live="polite"></p></div>
+  <div class="card"><h3 class="nth">How you’re told</h3>
+    <label class="axchk ntck"><input type="checkbox" data-ntp="push"${P.push?' checked':''}> Push notifications on my devices</label>
+    <label class="axchk ntck"><input type="checkbox" data-ntp="inapp"${P.inapp?' checked':''}> Unread count on the bell</label>
+    <label class="axchk ntck"><input type="checkbox" data-ntp="email"${P.email?' checked':''}> Also email important ones to ${esc(P._email||'me')}</label>
+    <label class="mrf" style="margin-top:8px"><span class="lbl">At most this many pushes an hour</span>${sel('maxHour',P.maxHour,[[3,'3'],[6,'6'],[10,'10'],[20,'20']])}</label></div>
+  <div class="card"><h3 class="nth">What you’re told about</h3><p class="calnote">“Daily summary” collects those updates into one notification a day.</p>
+    ${NTCATS.map(([k,l])=>`<label class="ntcat"><span>${esc(l)}</span>${sel('cat.'+k,P.cats[k],[['now','Right away'],['digest','Daily summary'],['off','Off']])}</label>`).join('')}
+    <label class="mrf" style="margin-top:8px"><span class="lbl">Daily summary time</span><input type="time" data-ntp="digestAt" value="${esc(P.digestAt)}"></label></div>
+  <div class="card"><h3 class="nth">Reminders</h3>
+    <label class="mrf"><span class="lbl">Upcoming deadline</span>${sel('soon',P.soon,[[0,'Off'],[2,'2 hours before'],[12,'12 hours before'],[24,'1 day before'],[48,'2 days before']])}</label>
+    <label class="mrf" style="margin-top:8px"><span class="lbl">Due today and overdue reminders come at</span><input type="time" data-ntp="morning" value="${esc(P.morning)}"></label>
+    <label class="axchk ntck"><input type="checkbox" data-ntp="overdue"${P.overdue?' checked':''}> Remind me once a day about anything overdue</label>
+    <label class="mrf" style="margin-top:8px"><span class="lbl">Family events</span>${sel('eventBefore',P.eventBefore,[[0,'Off'],[15,'15 minutes before'],[30,'30 minutes before'],[60,'1 hour before'],[120,'2 hours before'],[1440,'1 day before']])}</label>
+    <label class="axchk ntck"><input type="checkbox" data-ntp="completions"${P.completions?' checked':''}> Tell me when something I assigned is completed</label>
+    ${famIsAdmin()?`<label class="axchk ntck"><input type="checkbox" data-ntp="overdueAdmins"${P.overdueAdmins?' checked':''}> Tell me when someone’s responsibility is overdue</label>`:''}</div>
+  <div class="card"><h3 class="nth">Quiet times</h3><p class="calnote">No pushes then (night, school, work). They wait in AXIS and arrive when the quiet time ends.</p>
+    ${(P.quiet||[]).map((q,i)=>`<div class="ntq"><input data-ntq="${i}" data-k="label" value="${esc(q.label||'')}" placeholder="Label (e.g. School)" maxlength="30" aria-label="Quiet time name">
+      <div class="chips">${D.map((d,j)=>`<button class="chip sm" data-ntqd="${i}" data-d="${j}" aria-pressed="${q.days.includes(j)}" aria-label="${['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][j]}">${d}</button>`).join('')}</div>
+      <div class="ntqt"><label class="mrf"><span class="lbl">From</span><input type="time" data-ntq="${i}" data-k="from" value="${esc(q.from)}"></label><label class="mrf"><span class="lbl">To</span><input type="time" data-ntq="${i}" data-k="to" value="${esc(q.to)}"></label><button class="lnkg" data-ntqrm="${i}">Remove</button></div></div>`).join('')}
+    <button class="chip sm" data-ntqadd>+ Add a quiet time</button></div>
+  <div class="card"><div class="chips"><button class="btn pri" data-ntpsave>Save settings</button></div><p class="calnote" aria-live="polite">${esc(NTMSG)}</p></div>`}
+function ntReadForm(){const P=NTP;document.querySelectorAll('[data-ntp]').forEach(el=>{const k=el.dataset.ntp,v=el.type==='checkbox'?el.checked:el.value;if(k.startsWith('cat.'))P.cats[k.slice(4)]=v;else if(['maxHour','soon','eventBefore'].includes(k))P[k]=Number(v);else P[k]=v});
+  document.querySelectorAll('[data-ntq]').forEach(el=>{const q=P.quiet[+el.dataset.ntq];if(q)q[el.dataset.k]=el.value})}
+
+// ---------- AXIS Family › Assignments ----------
+const asgAll=()=>typeof hhOf==='function'?hhOf('assign'):[];
+// keep the newest copy: a slow reply (e.g. "viewed") must never undo a later change (e.g. "done")
+function asgUpsert(it){if(!it)return;const cur=hhFind(it.id);if(!cur||!(Number(cur.updated)>Number(it.updated)))hhUpsert(it)}
+const ASGVIEWED=new Set();
+const asgDueAt=a=>a.due?new Date(a.due+'T'+(a.time||'23:59')).getTime():0;
+const asgOver=a=>a.status!=='done'&&a.due&&asgDueAt(a)<Date.now();
+const asgMine=()=>asgAll().filter(a=>axIdEq(a.to,famMe()));
+function asgBadge(a){const st=asgOver(a)?'<b class="famwarn">Overdue</b>':esc(ASGST[a.status]||'Assigned');return `<span class="asgst s-${asgOver(a)?'over':esc(a.status)}">${st}</span>`}
+function asgWhen(a){if(!a.due)return '';const d=a.due===today()?'Today':a.due===addDays(today(),1)?'Tomorrow':fmtDate(a.due,{weekday:'short',month:'short',day:'numeric'});return 'Due '+d+(a.time?' '+new Date('2000-01-01T'+a.time).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'')}
+function asgRow(a,opts){const me=famMe(),mine=axIdEq(a.to,me),act=[];
+  if(mine&&a.status!=='done'){if(a.status==='assigned'||a.status==='viewed')act.push(`<button class="chip sm" data-asgst="ack" data-id="${esc(a.id)}">Acknowledge</button>`);if(a.status!=='progress')act.push(`<button class="chip sm" data-asgst="progress" data-id="${esc(a.id)}">Start</button>`);act.push(`<button class="chip sm hhdo" data-asgst="done" data-id="${esc(a.id)}">Done</button>`)}
+  if(a.status==='done'&&(mine||famIsAdmin()))act.push(`<button class="lnkg" data-asgst="reopen" data-id="${esc(a.id)}">Undo</button>`);
+  if(axIdEq(a.owner,me)||famIsAdmin())act.push(`<button class="lnkg" data-asgedit="${esc(a.id)}">Edit</button>`);
+  return `<div class="hhrow asgrow${a.status==='done'?' done':''}${S.asgfocus===a.id?' focus':''}" id="asg-${esc(a.id)}"><span class="fambars"><i style="background:${esc(famColor(a.to))}"></i></span>
+    <span class="famt"><b>${esc(a.title)}</b><small>${opts&&opts.who?esc(famName(a.to))+' · ':''}${esc(asgCatL(a.cat))}${a.due?' · '+esc(asgWhen(a)):''}${!mine&&!axIdEq(a.owner,me)?' · from '+esc(famName(a.owner)):''} · ${asgBadge(a)}</small>${a.details?`<small class="hhwhen">${esc(a.details)}</small>`:''}</span>
+    <span class="hhact asgact">${act.join('')}</span></div>`}
+function asgHTML(){const me=famMe(),adm=famIsAdmin(),mine=asgMine(),open=mine.filter(a=>a.status!=='done').sort((a,b)=>(asgDueAt(a)||9e15)-(asgDueAt(b)||9e15)),wk=Date.now()-7*864e5;
+  // opening this section is what counts as "viewed" (a delivered push never does)
+  setTimeout(()=>open.filter(a=>a.status==='assigned'&&!ASGVIEWED.has(a.id)).forEach(a=>{ASGVIEWED.add(a.id);axCall('fam_assign',{id:a.id,status:'viewed'}).then(r=>{asgUpsert(r.item);ntRedraw()}).catch(()=>ASGVIEWED.delete(a.id))}),400);
+  if(Date.now()-(HH.at||0)>4000)setTimeout(()=>hhLoad(true),0);   // tracking stays current when this section is opened
+  if(S.asgfocus)setTimeout(()=>{const el=document.getElementById('asg-'+S.asgfocus);if(el)el.scrollIntoView({block:'center'});setTimeout(()=>{S.asgfocus=null},2500)},120);
+  if(S.asgnew||S.asgedit)return asgFormHTML();
+  const tracked=asgAll().filter(a=>!axIdEq(a.to,me)&&(adm||axIdEq(a.owner,me))&&(a.status!=='done'||((a.at||{}).done||0)>wk));
+  const people=famMembers().filter(m=>tracked.some(a=>axIdEq(a.to,m.sub)));
+  const doneMine=mine.filter(a=>a.status==='done'&&((a.at||{}).done||0)>wk);
+  return `<div class="card"><div class="chd"><h2>My responsibilities</h2><small>${open.length?open.length+' open':'All done'}</small></div>
+    ${open.map(a=>asgRow(a)).join('')||'<p class="calnote">Nothing assigned to you right now.</p>'}
+    <div class="chips" style="margin-top:10px"><button class="btn sm pri" data-asgnew>${adm?'+ Assign a responsibility':'+ Add a task for myself'}</button></div></div>
+    ${tracked.length?`<div class="card"><div class="chd"><h2>${adm?'Family assignments':'Assigned by me'}</h2><small>Status updates when they open, acknowledge or finish it</small></div>
+      ${people.map(m=>`<h3 class="nth">${esc(famName(m.sub))}</h3>${tracked.filter(a=>axIdEq(a.to,m.sub)).sort((a,b)=>(a.status==='done')-(b.status==='done')||(asgDueAt(a)||9e15)-(asgDueAt(b)||9e15)).map(a=>asgRow(a)).join('')}`).join('')}</div>`:''}
+    ${doneMine.length?`<div class="card"><h3 class="nth">Completed this week</h3>${doneMine.map(a=>asgRow(a)).join('')}</div>`:''}`}
+function asgFormHTML(){const a=S.asgedit?asgAll().find(x=>x.id===S.asgedit):null;if(S.asgedit&&!a){S.asgedit=null;return asgHTML()}
+  const adm=famIsAdmin(),to=a?a.to:(S.asgto||famMe()),v=a||{title:'',cat:'household',due:'',time:'',details:''};
+  return `<div class="card"><h2>${a?'Edit responsibility':adm?'Assign a responsibility':'Add a task for myself'}</h2>
+    ${adm?`<label class="mrf"><span class="lbl">For</span><select data-asgf="to">${famMembers().filter(m=>m.status==='active'||!m.status).map(m=>`<option value="${esc(axIdK(m.sub))}"${axIdEq(m.sub,to)?' selected':''}>${esc(famName(m.sub))}${axIdEq(m.sub,famMe())?' (me)':''}</option>`).join('')}</select></label>`:''}
+    <label class="mrf" style="margin-top:8px"><span class="lbl">What</span><input data-asgf="title" maxlength="120" value="${esc(v.title)}" placeholder="Clean the kitchen"></label>
+    <label class="mrf" style="margin-top:8px"><span class="lbl">Kind</span><select data-asgf="cat">${ASGCATS.map(([k,l])=>`<option value="${k}"${v.cat===k?' selected':''}>${esc(l)}</option>`).join('')}</select></label>
+    <div class="ntqt" style="margin-top:8px"><label class="mrf"><span class="lbl">Due <small class="muted">(optional)</small></span><input type="date" data-asgf="due" value="${esc(v.due)}"></label><label class="mrf"><span class="lbl">By <small class="muted">(optional)</small></span><input type="time" data-asgf="time" value="${esc(v.time)}"></label></div>
+    <label class="mrf" style="margin-top:8px"><span class="lbl">Details <small class="muted">(optional)</small></span><textarea data-asgf="details" rows="2" maxlength="1000" placeholder="Done when…">${esc(v.details)}</textarea></label>
+    <div class="chips" style="margin-top:12px"><button class="btn pri" data-asgsave>${a?'Save':adm?'Assign':'Add'}</button><button class="chip sm" data-asgcancel>Cancel</button>${a?'<button class="lnkg" data-asgdel>Cancel this responsibility</button>':''}</div>
+    <p class="calnote" aria-live="polite">${esc(S.asgmsg||'')}</p>${adm&&!a?'<p class="calnote">They’ll get a notification right away (unless it’s their quiet time), and you’ll see when they open, acknowledge and finish it.</p>':''}</div>`}
+
+// ---------- taps ----------
+document.addEventListener('click',async e=>{const t=e.target.closest&&e.target.closest('#axbell,[data-ntopen],[data-ntread],[data-ntdis],[data-ntall],[data-ntclear],[data-ntset],[data-ntback],[data-ntf],[data-ntpushon],[data-ntpushoff],[data-nttest],[data-ntnopush],[data-ntpsave],[data-ntqadd],[data-ntqrm],[data-ntqd],[data-asgnew],[data-asgedit],[data-asgcancel],[data-asgsave],[data-asgdel],[data-asgst]');if(!t)return;
+  if(t.id!=='axbell'&&!document.getElementById('main').contains(t))return;e.preventDefault();const D=t.dataset,y=scrollY,redraw=()=>{render();scrollTo(0,y)};
+  try{
+    if(t.id==='axbell'){S.tab='notifs';S.nset=false;render();scrollTo(0,0);ntLoad(true);return}
+    if(D.ntopen){await ntOpen(D.ntopen);return}
+    if(D.ntread){const n=NT.items.find(x=>x.id===D.ntread);if(n&&!n.read){n.read=true;NT.unread=Math.max(0,NT.unread-1)}redraw();ntApply(await axCall('notif_read',{ids:[D.ntread]}));return}
+    if(D.ntdis){NT.items=NT.items.filter(x=>x.id!==D.ntdis);redraw();ntApply(await axCall('notif_dismiss',{ids:[D.ntdis]}));return}
+    if(t.hasAttribute('data-ntall')){NT.items.forEach(n=>n.read=true);NT.unread=0;redraw();ntApply(await axCall('notif_read',{all:true}));return}
+    if(t.hasAttribute('data-ntclear')){if(!arm('Tap again to clear all notifications'))return;NT={items:[],unread:0,at:Date.now()};redraw();ntApply(await axCall('notif_clear'));return}
+    if(t.hasAttribute('data-ntset')){S.nset=true;NTMSG='';NTP=null;render();scrollTo(0,0);return}
+    if(t.hasAttribute('data-ntback')){S.nset=false;render();scrollTo(0,0);return}
+    if(D.ntf){S.nf=D.ntf;redraw();return}
+    if(t.hasAttribute('data-ntnopush')){const u=ntUI();u.nopush=true;ntUISave(u);redraw();return}
+    if(t.hasAttribute('data-ntpushon')){await mrPushOn();await ntSwSync();if(mrPush().on)redraw();return}
+    if(t.hasAttribute('data-ntpushoff')){await mrPushOff();await ntSwSync();S.tab='notifs';S.nset=true;redraw();return}
+    if(t.hasAttribute('data-nttest')){await mrPushTest();return}
+    if(NTP&&t.hasAttribute('data-ntqadd')){ntReadForm();NTP.quiet.push({days:[1,2,3,4,5],from:'08:00',to:'15:00',label:''});redraw();return}
+    if(NTP&&D.ntqrm!=null){ntReadForm();NTP.quiet.splice(+D.ntqrm,1);redraw();return}
+    if(NTP&&D.ntqd!=null){ntReadForm();const q=NTP.quiet[+D.ntqd],d=+D.d;q.days=q.days.includes(d)?q.days.filter(x=>x!==d):q.days.concat(d).sort();redraw();return}
+    if(NTP&&t.hasAttribute('data-ntpsave')){ntReadForm();NTMSG='Saving…';redraw();const em=NTP._email;const r=await axCall('nprefs_put',{prefs:NTP});NTP=r.prefs;NTP._email=em;const u=ntUI();u.inapp=NTP.inapp;ntUISave(u);NTMSG='Saved.';redraw();ntBell();return}
+    if(t.hasAttribute('data-asgnew')){S.asgnew=true;S.asgedit=null;S.asgmsg='';redraw();return}
+    if(D.asgedit){S.asgedit=D.asgedit;S.asgnew=false;S.asgmsg='';redraw();return}
+    if(t.hasAttribute('data-asgcancel')){S.asgnew=false;S.asgedit=null;redraw();return}
+    if(t.hasAttribute('data-asgsave')){const g=k=>{const el=document.querySelector('[data-asgf="'+k+'"]');return el?el.value.trim():''};const item={type:'assign',to:g('to')||axIdK(famMe()),title:g('title'),cat:g('cat'),due:g('due'),time:g('time'),details:g('details')};
+      if(!item.title){S.asgmsg='Add what needs doing.';redraw();return}if(S.asgedit)item.id=S.asgedit;S.asgmsg='Saving…';redraw();
+      const r=await axCall('fam_item_put',{item});asgUpsert(r.item);S.asgnew=false;S.asgedit=null;S.asgmsg='';S.asgfocus=r.item.id;redraw();return}
+    if(t.hasAttribute('data-asgdel')){if(!arm('Tap again to cancel it (they’ll be told)'))return;const id=S.asgedit;await axCall('fam_item_del',{id});HH.items=(HH.items||[]).filter(x=>x.id!==id);hhSave();S.asgedit=null;redraw();return}
+    if(D.asgst){const r=await axCall('fam_assign',{id:D.id,status:D.asgst});asgUpsert(r.item);redraw();return}
+  }catch(err){const m=axErrTxt(err);if(S.asgnew||S.asgedit){S.asgmsg='⚠ '+m;redraw()}else if(S.nset){NTMSG='⚠ '+m;redraw()}else{NTERR=m;redraw()}}});
+
+// ---------- keeping things current ----------
+setInterval(()=>{if(document.visibilityState==='visible'){ntLoad();if(S.tab==='family'&&S.fsec==='assign'&&!S.asgnew&&!S.asgedit)hhLoad(true)}},30000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){ntPermCheck();ntLoad(true);ntSwSync()}});
+navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',e=>{const d=e.data||{};if(d.type==='ax-notif'){if(d.id){const n=(NT.items||[]).find(x=>x.id===d.id);if(n)ntOpen(d.id);else if(d.ref)ntGo(d.ref);else{S.tab='notifs';render()}}ntLoad(true)}});
+setTimeout(()=>{try{const m=location.search.match(/[?&]axn=([\w-]+)/),r=location.search.match(/[?&]axr=([^&]+)/);if(m||r){history.replaceState(null,'',location.pathname+location.hash);let ref=null;try{ref=r?JSON.parse(decodeURIComponent(r[1])):null}catch(_){}
+  ntLoad(true).then(()=>{if(m&&(NT.items||[]).some(x=>x.id===m[1]))ntOpen(m[1]);else if(ref)ntGo(ref);else{S.tab='notifs';render()}})}ntPermCheck();ntSwSync();ntBell();ntLoad()}catch(e){}},1800);
+// ================= /AXIS Notifications =================
 
 async function start(){
   render();
