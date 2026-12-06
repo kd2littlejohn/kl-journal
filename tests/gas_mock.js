@@ -52,6 +52,18 @@ function load(file, opts) {
   }
   const toBuf = v => Buffer.isBuffer(v) ? v : Array.isArray(v) ? Buffer.from(v.map(x => x & 255)) : Buffer.from(String(v), 'utf8');
   const signed = buf => Array.from(buf).map(b => b > 127 ? b - 256 : b);
+  // Google Calendar stand-in: events with ids, titles, times and descriptions, searchable like CalendarApp
+  const calEvents = []; let calSeq = 0;
+  const evApi = e => ({ getId: () => e.id, getTitle: () => e.title, getDescription: () => e.desc, getStartTime: () => new FakeDate(e.start), getEndTime: () => new FakeDate(e.end),
+    setTitle: t => { e.title = t; }, setDescription: d => { e.desc = d; }, setTime: (a, b) => { e.start = a.getTime(); e.end = b.getTime(); }, deleteEvent: () => { e.deleted = true; },
+    isAllDayEvent: () => false, getLocation: () => '', getMyStatus: () => null, getGuestList: () => [], setTransparency: () => {} });
+  const calObj = id => ({ getId: () => id, getName: () => id,
+    createEvent: (title, a, b, o) => { const e = { id: 'gev' + (++calSeq), cal: id, title, start: a.getTime(), end: b.getTime(), desc: (o && o.description) || '' }; calEvents.push(e); return evApi(e); },
+    createAllDayEvent: (title, d, o) => { const e = { id: 'gev' + (++calSeq), cal: id, title, start: d.getTime(), end: d.getTime() + 86400000, desc: (o && o.description) || '', all: true }; calEvents.push(e); return evApi(e); },
+    getEventById: eid => { const e = calEvents.find(x => x.id === eid && x.cal === id && !x.deleted); return e ? evApi(e) : null; },
+    getEvents: (a, b, o) => calEvents.filter(e => e.cal === id && !e.deleted && e.start < b.getTime() && e.end > a.getTime() && (!o || !o.search || (e.title + ' ' + e.desc).includes(o.search))).map(evApi) });
+  const calApp = { getDefaultCalendar: () => calObj('primary'), getCalendarById: id => (id === 'primary' || /@/.test(id) ? calObj(id) : null), getAllCalendars: () => [calObj('primary')],
+    EventTransparency: { TRANSPARENT: 't' }, GuestStatus: { NO: 'no' } };
   const ctx = {
     Date: FakeDate, Math, JSON, Number, String, Object, Array, RegExp, Error, BigInt, Boolean, isFinite, encodeURIComponent, decodeURIComponent, parseInt, isNaN,
     console: { log: () => {}, error: opts.verbose ? console.error : () => {} },
@@ -81,13 +93,14 @@ function load(file, opts) {
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: s => ({ text: s, setMimeType() { return this; } }) },
     HtmlService: { createHtmlOutput: h => ({ html: h, setTitle() { return this; } }) },
     MailApp: { getRemainingDailyQuota: () => { if (!mailOk) throw new Error('You do not have permission to call MailApp.getRemainingDailyQuota'); return 100; }, sendEmail: (to, subject, body) => { if (!mailOk) throw new Error('no permission'); mails.push({ to, subject, body }); } },
+    CalendarApp: calApp,
     ScriptApp: { getProjectTriggers: () => triggers, newTrigger: h => ({ timeBased: () => ({ everyMinutes: () => ({ create: () => triggers.push({ getHandlerFunction: () => h }) }) }) }) }
   };
   function fileApi(f) { return { getName: () => f.name, setTrashed: v => { f.trashed = !!v; }, getId: () => 'D' + files.indexOf(f) }; }
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: path.basename(file) });
   const post = body => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body), type: 'text/plain' }, parameter: {} }).text);
-  return { ctx, props, cache, sheets, clock, mails, pushes, files, triggers, post, setPushCode: c => { pushCode = c; }, setMail: v => { mailOk = v; },
+  return { ctx, calEvents, props, cache, sheets, clock, mails, pushes, files, triggers, post, setPushCode: c => { pushCode = c; }, setMail: v => { mailOk = v; },
     rows: name => { const d = (sheets[name] || { data: [[]] }).data, h = d[0] || []; return d.slice(1).map(r => Object.fromEntries(h.map((k, i) => [k, r[i]]))); } };
 }
 module.exports = { load };

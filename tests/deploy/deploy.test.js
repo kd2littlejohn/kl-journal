@@ -53,7 +53,7 @@ test('release: same deployment moved to a new version, live build verified, migr
   assert.equal(st.deployed, 8, 'existing deployment now on the new version');
   assert.ok(!st.calls.some(c => /POST .*\/deployments$/.test(c)), 'never creates a new deployment');
   const code = st.head.find(f => f.name === 'Code').source;
-  assert.match(code, /const AX_BUILD = \{ version: "61", commit: "abc1234def5678", time: \d+, api: 4 \};/);
+  assert.match(code, /const AX_BUILD = \{ version: "61", commit: "abc1234def5678", time: \d+, api: 5 \};/);
   const h = JSON.parse(st.envs[8].ctx.doPost({ postData: { contents: '{"op":"hello"}' }, parameter: {} }).text);
   assert.equal(h.schema, h.schemaLatest);
   assert.ok(!r.out.includes('ya29.AT') || r.out.includes('::add-mask::') === false, 'access token not printed');

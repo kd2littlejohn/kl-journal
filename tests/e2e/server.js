@@ -11,7 +11,7 @@ http.createServer((req, res) => {
       const u = new URL(req.url, 'http://x');
       if (u.pathname === '/__pair') { const who = u.searchParams.get('who'), code = String(100000 + Math.floor(Math.random() * 900000)); env.cache['ax_pair_' + code] = { v: M[who][0], exp: env.clock.now + 3e5 }; return send(res, 'application/json', JSON.stringify({ code })); }
       if (u.pathname === '/__tick') { if (u.searchParams.get('adv')) env.clock.now += Number(u.searchParams.get('adv')); env.ctx.pushTick(); return send(res, 'application/json', '{"ok":true}'); }
-      if (u.pathname === '/__state') return send(res, 'application/json', JSON.stringify({ notifs: env.rows('notifs'), devices: env.rows('pdevices'), items: env.rows('fam_items'), pushes: env.pushes.map(p => p.url), mails: env.mails }));
+      if (u.pathname === '/__state') return send(res, 'application/json', JSON.stringify({ notifs: env.rows('notifs'), devices: env.rows('pdevices'), items: env.rows('fam_items'), pushes: env.pushes.map(p => p.url), mails: env.mails, calendar: (env.calEvents || []).filter(e => !e.deleted), famEvents: env.rows('fam_events').map(r => Object.assign({}, r, JSON.parse(r.data || '{}'))), store: JSON.stringify(Object.keys(env.sheets).map(k => env.sheets[k].data)) }));
       if (u.pathname === '/__session') { const who = u.searchParams.get('who'); return send(res, 'application/json', JSON.stringify({ s: env.ctx.axNewSession_(M[who][0], 'test') })); }
       env.clock.now = Math.max(env.clock.now, Date.now());
       const out = env.ctx.doPost({ postData: { contents: body, type: 'text/plain' }, parameter: {} });

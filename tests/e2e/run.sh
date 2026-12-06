@@ -7,6 +7,7 @@ python3 -m http.server 8010 --directory . >/tmp/axsite.log 2>&1 & SITE=$!
 trap 'kill $SITE $API 2>/dev/null || true' EXIT
 node tests/e2e/server.js >/tmp/axapi.log 2>&1 & API=$!; sleep 1.5
 python3 tests/e2e/e2e_notify.py
+python3 tests/e2e/e2e_pioneer.py
 kill $API; sleep 0.5
 CODE=tests/fixtures/Code.v59.gs node tests/e2e/server.js >/tmp/axapi.log 2>&1 & API=$!; sleep 1.5
 python3 tests/e2e/compat_old_backend.py

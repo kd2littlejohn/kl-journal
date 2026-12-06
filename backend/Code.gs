@@ -17,7 +17,7 @@ const KEY = '';
 
 // Filled in by the release workflow at deploy time (version, commit, time). 'api' rises when operations are added;
 // operations are never removed or changed incompatibly, so older copies of the app keep working during updates.
-const AX_BUILD = { version: 'dev', commit: 'local', time: 0, api: 4 };
+const AX_BUILD = { version: 'dev', commit: 'local', time: 0, api: 5 };
 
 const FOLDER_NAME = 'KL Journal'; // keep: your existing Drive backups live in this folder
 const FILE_NAME = 'kl-journal-data.json';
@@ -62,6 +62,8 @@ function axLegacyOps_(req, me) {
       case 'calendars': return calendars_();
       case 'events': return events_(req);
       case 'create': return create_(req);
+      case 'cal_put': return calPut_(req);
+      case 'cal_del': return calDel_(req);
       case 'load': return load_();
       case 'save': return save_(req);
       case 'vision': return vision_(req);
@@ -138,6 +140,56 @@ function create_(req) {
     ev = cal.createEvent(req.summary || 'Untitled', new Date(req.startTime), new Date(req.endTime), opts);
   }
   return { id: ev.getId() };
+}
+
+// ---------- Pioneer Planner: one Google Calendar event per approved session ----------
+// Every event AXIS makes carries its own reference ("pp:<id>") in the description. Updates and deletes only ever touch
+// events that carry that reference, so nothing else on the calendar can be changed, and a retry never makes a duplicate.
+function calOf_(req) {
+  const cal = req.calendarId ? CalendarApp.getCalendarById(String(req.calendarId)) : CalendarApp.getDefaultCalendar();
+  if (!cal) throw new Error('no_calendar');
+  return cal;
+}
+function calRef_(req) {
+  const ref = String(req.ref || '');
+  if (!/^pp:[a-z0-9]{4,40}$/i.test(ref)) throw new Error('bad_ref');
+  return ref;
+}
+function calOwned_(ev, ref) {
+  try { return !!ev && String(ev.getDescription() || '').indexOf(ref) >= 0; } catch (err) { return false; }
+}
+function calFind_(cal, req, ref, around) {
+  if (req.gid) {
+    let ev = null;
+    try { ev = cal.getEventById(String(req.gid)); } catch (err) { ev = null; }
+    if (calOwned_(ev, ref)) return ev;
+  }
+  const t = around && !isNaN(around.getTime()) ? around.getTime() : Date.now();
+  const list = cal.getEvents(new Date(t - 62 * 86400000), new Date(t + 62 * 86400000), { search: ref });
+  for (let i = 0; i < list.length; i++) if (calOwned_(list[i], ref)) return list[i];
+  return null;
+}
+function calPut_(req) {
+  const cal = calOf_(req), ref = calRef_(req);
+  const start = new Date(req.startTime), end = new Date(req.endTime);
+  if (isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start || end - start > 2 * 86400000) throw new Error('bad_time');
+  const title = String(req.summary || 'Ministry').slice(0, 120);
+  let desc = String(req.description || '').slice(0, 500);
+  if (desc.indexOf(ref) < 0) desc = (desc + ' ' + ref).trim();
+  const ev = calFind_(cal, req, ref, start);
+  if (ev) {
+    ev.setTitle(title); ev.setTime(start, end); ev.setDescription(desc);
+    return { id: ev.getId(), updated: true };
+  }
+  const made = cal.createEvent(title, start, end, { description: desc });
+  return { id: made.getId(), created: true };
+}
+function calDel_(req) {
+  const cal = calOf_(req), ref = calRef_(req);
+  const ev = calFind_(cal, req, ref, req.startTime ? new Date(req.startTime) : null);
+  if (!ev) return { ok: true, gone: true };
+  ev.deleteEvent();
+  return { ok: true, deleted: true };
 }
 
 // ---------- Drive (journal copy) ----------
@@ -857,7 +909,7 @@ function axRevokeOne_(me, req) { const sid = String(req.sid || ''); axRevoke_(fu
 
 // ---------- routing ----------
 const AX_OPEN = { auth_google: 1, auth_code: 1, pair_claim: 1, hello: 1 };
-const AX_OWNER_ONLY = { ping: 1, calendars: 1, events: 1, create: 1, load: 1, save: 1, legacy_off: 1, sys_status: 1 };
+const AX_OWNER_ONLY = { ping: 1, calendars: 1, events: 1, create: 1, cal_put: 1, cal_del: 1, load: 1, save: 1, legacy_off: 1, sys_status: 1 };
 function axRoute_(req, e) {
   if (req.op === 'hello') return { ok: true, configured: !!axClientId_(), clientId: axClientId_(), legacy: axLegacyOpen_(), build: AX_BUILD, schema: axSchemaNow_(), schemaLatest: axSchemaLatest_(), migrationError: AX_PROPS.getProperty('MIGRATION_ERROR') ? true : false };   // the client ID is public by design
   if (req.op === 'auth_google') return axAuthGoogle_(req);
@@ -966,6 +1018,10 @@ function axEvClean_(me, e) {
     d.location = str(e.location, 200); d.notes = str(e.notes, 2000);
     d.driver = e.driver && inFam(e.driver) ? axK_(e.driver) : '';
     d.remind = [0, 5, 10, 15, 30, 60, 120, 1440].indexOf(Number(e.remind)) >= 0 ? Number(e.remind) : 0;
+  }
+  // approved Pioneer Planner times, shared as busy only: no titles, places or ministry records
+  if (String(e.auto || '') === 'pioneer') {
+    d.auto = 'pioneer'; d.akey = str(e.akey, 40); d.lock = true; d.vis = 'busy'; d.title = ''; delete d.kind; delete d.location; delete d.notes; delete d.driver; delete d.remind;
   }
   return d;
 }

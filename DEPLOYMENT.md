@@ -46,6 +46,14 @@ To add one, append `{ id: <next number>, name: '…', run: function () { … } }
 
 Backend changes are additive. New operations are added and existing ones aren't changed, so a phone still running an older copy of the app keeps working. The app hides newer features when it's talking to an older backend.
 
+## Pioneer Planner (v62, server API 5)
+
+The planner keeps everything personal in the person's own encrypted documents (`settings.pp` and one `pp-YYYY-MM` document per month), so it needs no new spreadsheet tabs and no migration. The backend gained three additive pieces:
+
+- `cal_put` and `cal_del` (owner only): put an approved session on Google Calendar, or remove it. Every event carries its own reference (`pp:<id>`) in the description. Updates and deletes only touch events with that reference, so nothing else on the calendar can be changed, and a retry never creates a duplicate.
+- Family events with `auto: 'pioneer'`: approved ministry times shared as **Busy** only. The server strips titles, places and notes, and only the owner can change or delete them.
+- `hello` reports `api: 5`. Until the live backend reports 5, the app adds new sessions with the older `create` operation and asks you to move or remove changed ones in Google Calendar by hand. Family sharing waits for the update.
+
 ## System status (owner only)
 
 Go to **More › System status**. Only the owner sees it; the server refuses the request for anyone else. It shows:
