@@ -46,19 +46,21 @@ function run(st, args, env) {
   });
 }
 
-test('release: same deployment moved to a new version, live build verified, migrations done', async () => {
+test('release: same deployment moved to a new version, live build verified, migrations done', async (t) => {
   const st = await fakeGoogle();
+  t.after(() => { try { st.close(); } catch (e) {} });   // a failed assertion must fail the test, not leave the job hanging
   const r = await run(st, ['deploy']);
   assert.equal(r.code, 0, r.out);
   assert.equal(st.deployed, 8, 'existing deployment now on the new version');
   assert.ok(!st.calls.some(c => /POST .*\/deployments$/.test(c)), 'never creates a new deployment');
   const code = st.head.find(f => f.name === 'Code').source;
-  assert.match(code, /const AX_BUILD = \{ version: "61", commit: "abc1234def5678", time: \d+, api: 5 \};/);
+  const VER = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
+  const API = (fs.readFileSync(path.join(ROOT, 'backend', 'Code.gs'), 'utf8').match(/const AX_BUILD = \{[^}]*api: (\d+) \};/) || [])[1];
+  assert.match(code, new RegExp('const AX_BUILD = \\{ version: "' + VER + '", commit: "abc1234def5678", time: \\d+, api: ' + API + ' \\};'));
   const h = JSON.parse(st.envs[8].ctx.doPost({ postData: { contents: '{"op":"hello"}' }, parameter: {} }).text);
   assert.equal(h.schema, h.schemaLatest);
   assert.ok(!r.out.includes('ya29.AT') || r.out.includes('::add-mask::') === false, 'access token not printed');
   assert.ok(!r.out.includes('good-refresh') && !r.out.includes('csec'));
-  st.close();
 });
 
 test('release that breaks the live web app: deployment AND project code put back', async () => {
