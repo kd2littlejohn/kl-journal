@@ -5068,7 +5068,7 @@ function brCard(){const B=bible(),td=S.date,p=brPortion(td),done=p.filter(c=>B.c
     p.length?`<button class="cbig ${all?'on':''}" data-act="bread" aria-label="${all?'Mark not read':'Mark today’s reading read'}">${all?'✓':''}</button>`:'')}
 function spTextCard(){const d=get('day-'+S.date,dayDef(S.date)),k=planOf(d).blocks.findIndex(b=>/^daily text/i.test(b.t||'')),on=k>=0?!!planOf(d).blocks[k].done:!!(d.sp&&d.sp.text);const [y,m,dd]=S.date.split('-').map(Number);
   return `<div class="card sptext"><div class="chd"><h2>Daily Text</h2><button class="cbig ${on?'on':''}" data-sptext aria-label="${on?'Mark not read':'Mark read'}">${on?'✓':''}</button></div>
-    <p class="calnote" style="margin:4px 0 8px">Read and reflect · 3–5 minutes</p><a class="btn sm" href="https://wol.jw.org/en/wol/h/r1/lp-e/${y}/${m}/${dd}" target="_blank" rel="noopener">Open today’s text ↗</a></div>`}
+    <p class="calnote" style="margin:4px 0 8px">Read and reflect · 3–5 minutes</p><a class="btn sm" href="https://www.jw.org/finder?wtlocale=E&amp;prefer=lang&amp;alias=daily-text&amp;date=${y}${String(m).padStart(2,'0')}${String(dd).padStart(2,'0')}" target="_blank" rel="noopener" title="Open in JW Library / jw.org">Open today’s text ↗</a></div>`}
 const SPWEEK=[['midweek',/midweek|meeting prep|clam|life and ministry/i,'Midweek Meeting Preparation','Prepare a portion at a time'],['wt',/watchtower/i,'Watchtower Preparation','Study and prepare comments'],
   ['ministry',/ministry|field service|smpw/i,'Ministry Preparation','Prepare a scripture or conversation']];
 function spWeekHTML(){const ws=famWeekStart(S.date),days=[...Array(7)].map((_,i)=>addDays(ws,i)),W=['S','M','T','W','T','F','S'];

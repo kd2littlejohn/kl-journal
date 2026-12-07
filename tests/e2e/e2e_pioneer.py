@@ -78,6 +78,8 @@ def part_a(b):
     # ---- the planner screen ----
     E("(cx)=>{window.__ppGather=async()=>JSON.parse(JSON.stringify(cx))}", CX)
     pg.click('nav.tabs button:has-text("Spiritual")'); pg.wait_for_timeout(500)
+    href = pg.locator('.sptext a').first.get_attribute('href')
+    chk('“Open today’s text” uses a jw.org finder link (opens JW Library, like Bible reading) for the right date', href == 'https://www.jw.org/finder?wtlocale=E&prefer=lang&alias=daily-text&date=20261206', href)
     chk('Spiritual Life shows the Pioneer Planner for the owner', pg.locator('[data-ppopen]').count() >= 1)
     pg.locator('[data-ppopen]').first.click(); pg.wait_for_timeout(500)
     chk('the planner opens on this month', 'December 2026' in pg.inner_text('#main'))
