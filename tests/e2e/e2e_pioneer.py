@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from playwright.sync_api import sync_playwright
 from axlib import APP, new_ctx, sign_in, api
 
-PRE = "const A=window.AXPP;const {ppT,ppSStart,ppSEnd,ppDim,ppDays,ppSY,ppSYMonths,ppPlan,ppDefaults,ppIsMin,ppOv,ppActual,ppStats,ppYear,ppDoc,ppFind,ppKey,ppS,ppSave,ppGenerate,ppApprove,ppCalSync,ppShareSync,ppMove,ppSetStatus,ppReminders,ppDetect,ppSuggest,parse,addDays,monday}=A;const CAPDEST=A.capDest(),PPSYNC=A.sync();"
+PRE = "const A=window.AXPP;const {ppT,ppSStart,ppSEnd,ppDim,ppDays,ppSY,ppSYMonths,ppPlan,ppDefaults,ppIsMin,ppOv,ppActual,ppStats,ppYear,ppDoc,ppFind,ppKey,ppS,ppSave,ppGenerate,ppApprove,ppCalSync,ppShareSync,ppMove,ppSetStatus,ppReminders,ppDetect,ppSuggest,parse,addDays,weekStart}=A;const CAPDEST=A.capDest(),PPSYNC=A.sync();"
 def wrap(js): return "async (arg)=>{" + PRE + " return await (" + js + ")(arg)}"
 SHOTS = os.environ.get('SHOTS', '/tmp/shots'); os.makedirs(SHOTS, exist_ok=True)
 F = [0]; N = [0]
@@ -37,7 +37,7 @@ ENGINE = r"""(cx)=>{const out={},P=ppDefaults(true),HR=3600000,M=60000;
     for(let i=0;i<min.length;i++)for(let j=i+1;j<min.length;j++)if(min[i].d===min[j].d&&ppOv(ppSStart(min[i]),ppSEnd(min[i])+60*M,ppSStart(min[j]),ppSEnd(min[j])+60*M))v.push('sessions without a break '+min[i].d);
     const long=job.filter(j=>j.m>=1440).map(j=>[ppSStart(j),ppSEnd(j)]);for(let i=0;i<long.length;i++)for(let j=i+1;j<long.length;j++){const [a,b]=long[i],[c,d]=long[j];if(a<d+24*HR&&c<b+24*HR)v.push('two 24h job shifts in a row')}
     const dayH={};min.forEach(s=>{dayH[s.d]=(dayH[s.d]||0)+s.m/60});Object.entries(dayH).forEach(([d,h])=>{if(h>P.dayMax)v.push('too much in one day '+d)});
-    const weeks=[...new Set(ppDays(ym).map(d=>monday(d)))].map(w=>[...Array(7)].map((_,i)=>addDays(w,i)).filter(d=>d.slice(0,7)===ym)).filter(w=>w.length>=4);
+    const weeks=[...new Set(ppDays(ym).map(d=>weekStart(d)))].map(w=>[...Array(7)].map((_,i)=>addDays(w,i)).filter(d=>d.slice(0,7)===ym)).filter(w=>w.length>=4);
     const recWeeks=weeks.filter(w=>rec.some(x=>w.includes(x.d))).length,noteWeeks=r.note.filter(t=>/no unscheduled off-duty day/.test(t)).length;
     const smpw=min.filter(s=>s.k==='smpw');
     out[ym]={v,total:r.total,job:r.job,jobs:job.map(j=>j.d+' '+j.t+' '+(j.m/60)+'h'),smpw:smpw.length,smpwTent:smpw.every(s=>s.st==='tentative'&&s.m===120),
@@ -86,6 +86,8 @@ def part_a(b):
     t = pg.inner_text('#main')
     chk('“Plan Jan–Apr 2027” proposes four months and opens January', 'January 2027' in t and E("()=>['2027-01','2027-02','2027-03','2027-04'].every(m=>ppDoc(m).s.length>10)"))
     chk('January is a proposal until approved', 'This is a proposal' in t and pg.locator('[data-ppappr]').count() == 1)
+    chk('the calendar week starts on Sunday (Jan 1, 2027 is a Friday: 5 blank days before it)', pg.locator('.ppgrid .ppdh').first.inner_text() == 'S' and pg.locator('.ppgrid .ppdh').nth(1).inner_text() == 'M' and pg.locator('.ppgrid .ppc.emp').count() == 5)
+    chk('week view runs Sunday to Saturday', E("()=>[parse(weekStart('2027-01-13')).getDay(),weekStart('2027-01-13'),weekStart('2027-01-17')].join()") == '0,2027-01-10,2027-01-17')
     chk('the month calendar shows A-Shift days in red', pg.locator('[data-ppday="2027-01-02"] .ppb').first.get_attribute('style').find('#c0392b') >= 0)
     chk('colour key: A-Shift, second job, congregation, SMPW, personal, recovery', all(x in t for x in ['A-Shift', 'Second job', 'Congregation ministry', 'SMPW', 'Personal ministry', 'Recovery & family']))
     pg.click('[data-ppday="2027-01-16"]'); pg.wait_for_timeout(400)
@@ -181,7 +183,7 @@ def part_b(b):
     E("(cx)=>{window.__ppGather=async()=>JSON.parse(JSON.stringify(cx))}", CX)
     E("async()=>{const st=get('settings',setDef);}") if False else None
     E("async()=>{await ppGenerate('2027-03');ppApprove('2027-03')}"); pg.wait_for_timeout(400)
-    evening = E("()=>{const c={};['2027-01','2027-02','2027-03','2027-04'].forEach(m=>ppDoc(m).s.filter(s=>ppIsMin(s)&&(s.t||'')>='17:00').forEach(s=>{const w=monday(s.d);c[w]=(c[w]||0)+1}));return Math.max(0,...Object.values(c))}")
+    evening = E("()=>{const c={};['2027-01','2027-02','2027-03','2027-04'].forEach(m=>ppDoc(m).s.filter(s=>ppIsMin(s)&&(s.t||'')>='17:00').forEach(s=>{const w=weekStart(s.d);c[w]=(c[w]||0)+1}));return Math.max(0,...Object.values(c))}")
     E("async()=>{await ppCalSync()}"); pg.wait_for_timeout(500)
     state = api('/__state'); want = E("()=>ppDoc('2027-03').s.filter(s=>['cong','smpw','personal','job'].includes(s.k)).length")
     cal = [e for e in state['calendar'] if 'pp:' in e['desc']]

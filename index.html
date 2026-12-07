@@ -620,7 +620,7 @@ const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return ymd(d)};
-const monday=s=>{const d=parse(s);const w=(d.getDay()+6)%7;d.setDate(d.getDate()-w);return ymd(d)};
+const weekStart=s=>{const d=parse(s);d.setDate(d.getDate()-d.getDay());return ymd(d)};   // weeks run Sunday–Saturday, like the family calendar
 const fmtDate=(s,o={weekday:'long',month:'long',day:'numeric'})=>parse(s).toLocaleDateString(undefined,o);
 const today=()=>ymd(new Date());
 
@@ -639,7 +639,7 @@ const TPL={
  'Gym A':['Back / goblet squat','DB bench press','1-arm DB row','Romanian deadlift','Farmer carry','Plank'],
  'Gym B':['Trap-bar deadlift','Overhead press','Pull-ups / pulldown','Bulgarian split squat','Hip thrust','Dead bug']};
 
-const S={tab:'home',date:today(),week:monday(today()),filter:'',pi:-1,sess:today(),seg:'day',view:'week',month:today().slice(0,7),mday:'',cyc:today()};
+const S={tab:'home',date:today(),week:weekStart(today()),filter:'',pi:-1,sess:today(),seg:'day',view:'week',month:today().slice(0,7),mday:'',cyc:today()};
 const cache={};           // key -> data
 const dirty=new Set();
 let READY=false,remote=null,mode='connecting',saveTimers={},chains={};
@@ -867,7 +867,7 @@ function mvStats(a,dt){const by={},cnt={};let life=0,best={v:0,date:''},pace=nul
     if(a.type==='dist'&&x.mi>=1&&x.dur>0){const p=x.dur/x.mi;if(!pace||p<pace.v)pace={v:p,date:x.date}}
     if(a.type==='strength'&&x.name){const k=x.name.toLowerCase();if(!lifts[k]||(+x.w||0)>lifts[k].w)lifts[k]={name:x.name,w:+x.w||0,reps:x.reps,date:x.date}}});
   let bd={v:0,date:''};Object.entries(by).forEach(([d,v])=>{if(v>bd.v)bd={v,date:d}});
-  const mon=monday(dt);let wk=0;for(let i=0;i<7;i++)wk+=by[addDays(mon,i)]||0;
+  const mon=weekStart(dt);let wk=0;for(let i=0;i<7;i++)wk+=by[addDays(mon,i)]||0;
   const mo=Object.entries(by).filter(([d])=>d.slice(0,7)===dt.slice(0,7)).reduce((s,[,v])=>s+v,0),act=Object.values(by).filter(v=>v>0).length;
   return {by,cnt,life,best,bd,wk,mo,act,avg:act?life/act:0,pace,lifts:Object.values(lifts).sort((p,q)=>q.w-p.w)}}
 function mvRing(a,v,g){const r=82,c=2*Math.PI*r,p=g?Math.min(1,v/g):(v>0?1:0),txt=mvFmt(a,v,true),fs=txt.length>5?36:txt.length>3?44:50;
@@ -876,7 +876,7 @@ function mvRing(a,v,g){const r=82,c=2*Math.PI*r,p=g?Math.min(1,v/g):(v>0?1:0),tx
     <text x="100" y="${g?134:140}" text-anchor="middle" font-size="13" style="fill:var(--acc)" letter-spacing="1">${g?(v>=g?'GOAL MET':'OF '+esc(mvFmt(a,g,true)).toUpperCase()):esc(mvUnitW(a)).toUpperCase()}</text></svg>`}
 function mvChart(a,dt,by,range){const m=range||'d',bars=[];
   if(m==='d'){for(let i=13;i>=0;i--){const d=addDays(dt,-i);bars.push({l:fmtDate(d,{weekday:'narrow'}),v:by[d]||0,t:mvGoal(a.id,d),k:i===0,tip:fmtDate(d,{weekday:'short',month:'short',day:'numeric'})})}}
-  else if(m==='w'){const mon=monday(dt);for(let i=11;i>=0;i--){const s=addDays(mon,-7*i);let v=0;for(let j=0;j<7;j++)v+=by[addDays(s,j)]||0;bars.push({l:fmtDate(s,{month:'numeric',day:'numeric'}),v,t:parseFloat(mvCfg(a.id).wk)||0,k:i===0,tip:'Week of '+fmtDate(s,{month:'short',day:'numeric'})})}}
+  else if(m==='w'){const mon=weekStart(dt);for(let i=11;i>=0;i--){const s=addDays(mon,-7*i);let v=0;for(let j=0;j<7;j++)v+=by[addDays(s,j)]||0;bars.push({l:fmtDate(s,{month:'numeric',day:'numeric'}),v,t:parseFloat(mvCfg(a.id).wk)||0,k:i===0,tip:'Week of '+fmtDate(s,{month:'short',day:'numeric'})})}}
   else{const [y,mo]=dt.split('-').map(Number);for(let i=11;i>=0;i--){const d=new Date(y,mo-1-i,1),key=ymd(d).slice(0,7);let v=0;Object.entries(by).forEach(([k,n])=>{if(k.startsWith(key))v+=n});bars.push({l:d.toLocaleDateString(undefined,{month:'narrow'}),v,k:i===0,tip:d.toLocaleDateString(undefined,{month:'long',year:'numeric'})})}}
   const W=340,H=160,T=20,B=22,L=4,R=4,mx=Math.max(1e-9,...bars.map(b=>Math.max(b.v,b.t||0)))||1,bw=(W-L-R)/bars.length,ch=H-T-B,lab=v=>a.type==='time'?(v>=60?Math.round(v/60)+'m':Math.round(v)+'s'):a.type==='dist'?String(mvR(v)):String(Math.round(v));
   const g=bars.map((b,i)=>{const h=b.v?Math.max(2,ch*b.v/mx):0,x=L+i*bw+bw*.17,w=bw*.66,y=T+ch-h,cx=x+w/2,ty=(T+ch-ch*(b.t||0)/mx).toFixed(1);
@@ -2190,7 +2190,7 @@ function capDate(s,base){const low=s.toLowerCase();const r={date:'',time:'',win:
   else if((m=take(/\b(tonight|this (morning|afternoon|evening)|today|when i get home|later today)\b/))){r.date=base;if(m[1]==='tonight'||m[1]==='when i get home')r.win='evening';else if(m[2])r.win=m[2]}
   else if((m=take(/\bin\s+(\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s+(day|days|week|weeks)\b/))){const n=NUMW[m[1]]||Number(m[1]);r.date=addDays(base,/week/.test(m[2])?n*7:n)}
   else if(take(/\b(this|next) weekend\b/)){const sat=nextWd(base,6,false);r.date=/next/.test(r.phrase[r.phrase.length-1])&&sat<=addDays(base,6)?addDays(sat,7):sat}
-  else if((m=take(new RegExp('\\b(this|next|on|by|before|until|coming)?\\s*'+WDRE+'\\b')))&&!r.recur){const wd=wdIdx(m[2]);if(m[1]==='next'){const thisOne=nextWd(base,wd,true);const mon=monday(base);r.date=thisOne<addDays(mon,7)?addDays(thisOne,7):thisOne}else r.date=nextWd(base,wd,true)}
+  else if((m=take(new RegExp('\\b(this|next|on|by|before|until|coming)?\\s*'+WDRE+'\\b')))&&!r.recur){const wd=wdIdx(m[2]);if(m[1]==='next'){const thisOne=nextWd(base,wd,true);const mon=weekStart(base);r.date=thisOne<addDays(mon,7)?addDays(thisOne,7):thisOne}else r.date=nextWd(base,wd,true)}
   else if((m=take(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/))){const y=m[3]?(m[3].length===2?2000+Number(m[3]):Number(m[3])):Number(base.slice(0,4));r.date=y+'-'+pad(m[1])+'-'+pad(m[2]);if(r.date<base&&!m[3])r.date=(y+1)+r.date.slice(4)}
   else if((m=take(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b/))){const y=Number(base.slice(0,4));r.date=y+'-'+pad(MONN.indexOf(m[1].slice(0,3))+1)+'-'+pad(m[2]);if(r.date<base)r.date=(y+1)+r.date.slice(4)}
   else if(take(/\b(on )?my next day off\b|\bnext day off\b/)){r.date=nextDayType(base,['O','W']);if(!r.date)r.unclear='Next day off isn’t on your schedule yet'}
@@ -2544,8 +2544,8 @@ function vHome(){
   const sp=rows.filter(r=>r.b?(r.b.spir||SPIRE.test(r.b.t||'')):(SPIRE.test(r.e.t)||spirCal(r.e))),spN=sp.filter(r=>r.b?r.b.done:r.done).length;
   const nextSp=sp.find(r=>!(r.b?r.b.done:r.done));
   const es=ents(d),notesT=notesAll().filter(x=>x.date===td).length;
-  // week (Mon–Sun)
-  const mon=monday(td),wk=[...Array(7)].map((_,i)=>addDays(mon,i));
+  // week (Sun–Sat)
+  const mon=weekStart(td),wk=[...Array(7)].map((_,i)=>addDays(mon,i));
   const grid=ANCH.map(([k,nm])=>{let cnt=0;const dots=wk.map(dt=>{const x=cache['day-'+dt];const on=lvl(x,k)>0;if(on)cnt++;return `<span class="dot ${on?'on':''} ${dt>td?'fut':''}" title="${esc(nm+' · '+fmtDate(dt,{weekday:'short'}))}"></span>`}).join('');return `<span>${nm}</span>${dots}<span class="n">${cnt}</span>`}).join('');
   let mi=0,wo=0;wk.forEach(dt=>{const x=cache['day-'+dt];if(!x)return;const m=parseFloat(x.run?.mi);if(m>0)mi+=m;if((x.ex||[]).some(e=>e.n)||m>0)wo++});
   // calendar: what's left today
@@ -2772,7 +2772,7 @@ function vLogs(){
 
 function vProgress(){
   const ps=Object.keys(cache).filter(k=>k.startsWith('progress-')).map(k=>cache[k]).sort((a,b)=>a.date<b.date?1:-1);
-  const weeks=[...Array(8)].map((_,i)=>addDays(monday(today()),-7*(7-i)));
+  const weeks=[...Array(8)].map((_,i)=>addDays(weekStart(today()),-7*(7-i)));
   return `
   <div class="card">
     <h2>Weight trend</h2>
@@ -5541,7 +5541,7 @@ function ppPlan(ym,cx,keep,P,opt){P=P||ppS();opt=opt||{};const td=opt.today||tod
     if(need()>0)conf.push({k:'job',t:'Second job: '+ppH(jobMin/60)+' of '+ppH(P.job.min)+' fit this month without back-to-back shifts, meetings or family commitments.'})}
   // ----- recovery: one unscheduled off-duty day each week when feasible -----
   const offDuty=d=>!isShift(d)&&!trade[d]&&!out.some(s=>s.k==='job'&&ppLive(s)&&s.d===d)&&!(cx.ld||[]).includes(d);
-  const weeks=[...new Set(days.map(d=>monday(d)))];
+  const weeks=[...new Set(days.map(d=>weekStart(d)))];
   if(V!=='norec')weeks.forEach(w=>{const wd=[...Array(7)].map((_,i)=>addDays(w,i)).filter(inMonth);if(wd.length<4)return;   // a short week at the edge of the month belongs to the neighbouring month's plan
     if(out.some(s=>s.k==='recovery'&&ppLive(s)&&wd.includes(s.d)))return;
     const c=wd.filter(d=>d>=td&&offDuty(d)).map(d=>{const after=isShift(addDays(d,-1))||out.some(s=>s.k==='job'&&s.d===addDays(d,-1)),meet=P.meet.some(m=>ppMeetOn(m,d));
@@ -5554,7 +5554,7 @@ function ppPlan(ym,cx,keep,P,opt){P=P||ppS();opt=opt||{};const td=opt.today||tod
   let total=out.filter(s=>ppIsMin(s)&&ppLive(s)&&inMonth(s.d)).reduce((a,s)=>a+minOf(s),0);
   const target=(Number(P.planMonth)||52)*60,minimum=(Number(P.minMonth)||50)*60;
   const dayMin=d=>out.filter(s=>ppIsMin(s)&&ppLive(s)&&s.d===d).reduce((a,s)=>a+(Number(s.m)||0),0);
-  const weekMin=d=>{const w=monday(d);return out.filter(s=>ppIsMin(s)&&ppLive(s)&&monday(s.d)===w).reduce((a,s)=>a+(Number(s.m)||0),0)};
+  const weekMin=d=>{const w=weekStart(d);return out.filter(s=>ppIsMin(s)&&ppLive(s)&&weekStart(s.d)===w).reduce((a,s)=>a+(Number(s.m)||0),0)};
   let smpwN=out.filter(s=>s.k==='smpw'&&ppLive(s)&&inMonth(s.d)).length;const smpwT=P.feat.smpw!==false?(Number(P.smpw.target)||0):0;
   const slots=[];days.forEach(d=>{if(d<=td&&d!==td)return;if(!offDuty(d))return;const wd=parse(d).getDay();
     P.arr.filter(x=>x.on!==false&&Number(x.wd)===wd).forEach(x=>{let t=x.t;if(t==='after'){const m=P.meet.find(mm=>ppMeetOn(mm,d));if(!m)return;const e=ppT(d,m.t)+(m.dur||105)*MIN+30*MIN;t=ppHM(Math.ceil(e/(15*MIN))*15*MIN)}
@@ -5563,7 +5563,7 @@ function ppPlan(ym,cx,keep,P,opt){P=P||ppS();opt=opt||{};const td=opt.today||tod
     if(P.personal&&P.personal.on!==false)(P.personal.slots||[{t:P.personal.t||'15:00',dur:P.personal.dur||60}]).forEach(x=>{if(!x||!/^\d{2}:\d{2}$/.test(x.t||''))return;slots.push({d,t:x.t,m:Number(x.dur)||60,k:'personal',cat:P.personal.cat||'letter',tier:x.t>='17:00'?5:4})})});
   const fits=x=>{const a=ppT(x.d,x.t),b=a+x.m*MIN;if(x.d===td&&a<Date.now())return false;if(!free(a,b))return false;
     if(out.some(s=>ppIsMin(s)&&ppLive(s)&&s.d===x.d&&ppOv(a-(P.brk||60)*MIN,b+(P.brk||60)*MIN,ppSStart(s),ppSEnd(s))))return false;
-    if(x.t>='17:00'){const w=monday(x.d);if(out.filter(s=>ppIsMin(s)&&ppLive(s)&&(s.t||'')>='17:00'&&monday(s.d)===w).length>=(P.eveMax!=null?Number(P.eveMax):2)+(V==='eve3'?1:0))return false}   // protect family evenings
+    if(x.t>='17:00'){const w=weekStart(x.d);if(out.filter(s=>ppIsMin(s)&&ppLive(s)&&(s.t||'')>='17:00'&&weekStart(s.d)===w).length>=(P.eveMax!=null?Number(P.eveMax):2)+(V==='eve3'?1:0))return false}   // protect family evenings
     return dayMin(x.d)+x.m<=(Number(P.dayMax)||5)*60};
   let guard=0;while(total<target&&guard++<200){const c=slots.filter(x=>!x.used&&(x.k!=='smpw'||smpwN<smpwT)&&fits(x));if(!c.length)break;
     const minTier=Math.min(...c.map(x=>x.tier));const pool=c.filter(x=>x.tier===minTier);
@@ -5698,12 +5698,12 @@ function ppItemsOn(doc,d){const cx=doc.cx||{},P=ppS(),fix=P.fix||{},out=[];
 function ppBar(it){if(it.k==='ashift')return `<i class="ppb" style="background:${PPCOL.ashift}${it.tail?';opacity:.45':''}"></i>`;
   const c=PPCOL[it.k==='log'?'personal':it.k]||'#888',dim=['cancelled','missed'].includes(it.st);
   return `<i class="ppb${it.st==='tentative'||it.st==='proposed'?' tent':''}${dim?' dim':''}" style="--c:${c}"></i>`}
-function ppMonthGrid(ym,doc){const days=ppDays(ym),first=parse(days[0]).getDay(),lead=(first+6)%7,td=today(),sel=ppV().day,trade=(doc.cx&&doc.cx.trade)||{};
+function ppMonthGrid(ym,doc){const days=ppDays(ym),first=parse(days[0]).getDay(),lead=first,td=today(),sel=ppV().day,trade=(doc.cx&&doc.cx.trade)||{};
   const cells=[];for(let i=0;i<lead;i++)cells.push('<span class="ppc emp"></span>');
   days.forEach(d=>{const it=ppItemsOn(doc,d),mh=(doc.s||[]).filter(s=>s.d===d&&ppIsMin(s)&&ppLive(s)).reduce((a,s)=>a+(s.st==='done'||s.st==='partial'?Number(s.a)||0:(Number(s.m)||0)/60),0);
     cells.push(`<button class="ppc${d===td?' td':''}${d===sel?' sel':''}${trade[d]&&!(ppS().fix||{})[d]?' trd':''}" data-ppday="${d}" aria-label="${esc(fmtDate(d,{weekday:'long',month:'long',day:'numeric'}))}: ${it.filter(x=>!x.tail).map(x=>x.label||PPKIND[x.k==='log'?'personal':x.k]).join(', ')||'open'}"><span class="ppn">${Number(d.slice(8))}</span><span class="ppbars">${it.filter(x=>!x.tail||x.k==='ashift').slice(0,5).map(ppBar).join('')}</span>${mh?`<span class="pph">${ppH(mh)}</span>`:''}</button>`)});
-  return `<div class="ppgrid" role="grid"><span class="ppdh">M</span><span class="ppdh">T</span><span class="ppdh">W</span><span class="ppdh">T</span><span class="ppdh">F</span><span class="ppdh">S</span><span class="ppdh">S</span>${cells.join('')}</div>`}
-function ppWeekList(ym,doc){const V=ppV(),base=V.wk||monday(ppYM(today())===ym?today():ym+'-01'),days=[...Array(7)].map((_,i)=>addDays(base,i));
+  return `<div class="ppgrid" role="grid"><span class="ppdh">S</span><span class="ppdh">M</span><span class="ppdh">T</span><span class="ppdh">W</span><span class="ppdh">T</span><span class="ppdh">F</span><span class="ppdh">S</span>${cells.join('')}</div>`}
+function ppWeekList(ym,doc){const V=ppV(),base=V.wk||weekStart(ppYM(today())===ym?today():ym+'-01'),days=[...Array(7)].map((_,i)=>addDays(base,i));
   return `<div class="ppwkhd"><button class="btn sm" data-ppwk="-7" aria-label="Previous week">‹</button><b>${esc(fmtDate(days[0],{month:'short',day:'numeric'}))} – ${esc(fmtDate(days[6],{month:'short',day:'numeric'}))}</b><button class="btn sm" data-ppwk="7" aria-label="Next week">›</button></div>
     ${days.map(d=>{const dd=cache[ppKey(ppYM(d))]||{s:[],cx:doc.cx},it=ppItemsOn(dd,d).filter(x=>!x.tail);
       return `<button class="ppwrow" data-ppday="${d}"><span class="ppwd"><b>${esc(fmtDate(d,{weekday:'short'}))}</b><small>${esc(fmtDate(d,{month:'short',day:'numeric'}))}</small></span><span class="ppwit">${it.map(x=>`<span class="ppchip" style="--c:${PPCOL[x.k==='log'?'personal':x.k]}">${esc(x.k==='recovery'?'Recovery & family':x.k==='ashift'?'A-Shift':(x.t&&x.k!=='log'?ppFmtT(x.t)+' ':'')+(x.label||PPKIND[x.k==='log'?'personal':x.k]))}${x.st&&!['planned','proposed','confirmed'].includes(x.st)?' · '+esc(PPST[x.st]):''}</span>`).join('')||'<small class="muted">Open</small>'}</span></button>`}).join('')}`}
@@ -5756,8 +5756,8 @@ function ppSettingsHTML(){const P=ppS(),N=P.notify,W=['Sun','Mon','Tue','Wed','T
     <h3 class="vh3">SMPW</h3><div class="ppnums">${num('smpw.blockH',P.smpw.blockH,0.5,6,0.5,'Hours per block')}${num('smpw.target',P.smpw.target,0,20,1,'Blocks a month')}<label class="ppnum"><span class="lbl">Usual start</span><input type="time" data-pps="smpw.time" value="${esc(P.smpw.time)}"></label></div>
     <p class="calnote">Proposed SMPW blocks stay tentative until you confirm them.</p>
     <h3 class="vh3">Sessions and recovery</h3><div class="ppnums">${num('sess',P.sess,30,300,15,'Usual session (min)')}${num('brk',P.brk,0,180,15,'Break between sessions (min)')}${num('dayMax',P.dayMax,1,12,0.5,'Most ministry hours in a day')}${num('eveMax',P.eveMax,0,7,1,'Evening sessions a week (family time)')}${num('rec.perWeek',P.rec.perWeek,0,3,1,'Unscheduled off-duty days a week')}</div>
-    <h3 class="vh3">Congregation arrangements</h3><div class="pparr">${[1,2,3,4,5,6,0].map(wd=>{const L=P.arr.filter(a=>Number(a.wd)===wd);return `<div class="pparrd"><b>${W[wd]}</b>${L.length?L.map(a=>`<span class="pparri${a.on===false?' off':''}"><button class="chip sm" data-pparr="${a.id}" aria-pressed="${a.on!==false}">${a.t==='after'?'After the meeting':esc(ppFmtT(a.t))}</button><select data-pparrdur="${a.id}" aria-label="Length">${[60,90,120,150,180].map(n=>`<option value="${n}"${(a.dur||120)===n?' selected':''}>${ppH(n/60)}</option>`).join('')}</select><button class="x" data-pparrdel="${a.id}" aria-label="Remove">✕</button></span>`).join(''):'<small class="muted">No congregation arrangement</small>'}</div>`}).join('')}</div>
-    <div class="chips"><select id="ppnwd" aria-label="Day">${[1,2,3,4,5,6,0].map(w=>`<option value="${w}">${W[w]}</option>`).join('')}</select><input type="time" id="ppnt" value="10:00" aria-label="Time"><button class="btn sm" data-pparradd>＋ Add a time</button></div>
+    <h3 class="vh3">Congregation arrangements</h3><div class="pparr">${[0,1,2,3,4,5,6].map(wd=>{const L=P.arr.filter(a=>Number(a.wd)===wd);return `<div class="pparrd"><b>${W[wd]}</b>${L.length?L.map(a=>`<span class="pparri${a.on===false?' off':''}"><button class="chip sm" data-pparr="${a.id}" aria-pressed="${a.on!==false}">${a.t==='after'?'After the meeting':esc(ppFmtT(a.t))}</button><select data-pparrdur="${a.id}" aria-label="Length">${[60,90,120,150,180].map(n=>`<option value="${n}"${(a.dur||120)===n?' selected':''}>${ppH(n/60)}</option>`).join('')}</select><button class="x" data-pparrdel="${a.id}" aria-label="Remove">✕</button></span>`).join(''):'<small class="muted">No congregation arrangement</small>'}</div>`}).join('')}</div>
+    <div class="chips"><select id="ppnwd" aria-label="Day">${[0,1,2,3,4,5,6].map(w=>`<option value="${w}">${W[w]}</option>`).join('')}</select><input type="time" id="ppnt" value="10:00" aria-label="Time"><button class="btn sm" data-pparradd>＋ Add a time</button></div>
     <h3 class="vh3">Personal ministry</h3><p class="calnote" style="margin-top:0">Used only when congregation arrangements and SMPW don’t reach your plan.</p>
     <div class="pparrd">${(P.personal.slots||[]).map((x,i)=>`<span class="pparri"><input type="time" data-pppst="${i}" value="${esc(x.t)}" aria-label="Time"><select data-pppsd="${i}" aria-label="Length">${[30,60,90,120].map(n=>`<option value="${n}"${(x.dur||60)===n?' selected':''}>${ppH(n/60)}</option>`).join('')}</select></span>`).join('')}</div>
     <label class="axchk"><input type="checkbox" data-pps="personal.on" ${P.personal.on!==false?'checked':''}> Plan personal ministry when needed</label>
@@ -5843,7 +5843,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   if('ppclose' in D){S.ppv=false;render();scrollTo(0,0);return}
   if(D.ppm){V.ym=ppAddM(V.ym,Number(D.ppm));V.day=null;V.wk=null;re();return}
   if(D.ppview){V.view=D.ppview;re();return}
-  if(D.ppwk){V.wk=addDays(V.wk||monday(ppYM(today())===V.ym?today():V.ym+'-01'),Number(D.ppwk));V.ym=ppYM(addDays(V.wk,3));re();return}
+  if(D.ppwk){V.wk=addDays(V.wk||weekStart(ppYM(today())===V.ym?today():V.ym+'-01'),Number(D.ppwk));V.ym=ppYM(addDays(V.wk,3));re();return}
   if(D.ppday!=null){V.day=D.ppday||null;if(V.day&&ppYM(V.day)!==V.ym)V.ym=ppYM(V.day);S.ppedit=null;re();if(V.day)setTimeout(()=>{const p=document.querySelector('.ppday');p&&p.scrollIntoView({block:'nearest',behavior:'smooth'})},50);return}
   if(D.ppgen){b.disabled=true;b.textContent='Planning…';ppGenerate(D.ppgen).then(()=>re());return}
   if(D.ppgen4){b.disabled=true;b.textContent='Planning 4 months…';(async()=>{for(const m of D.ppgen4.split(','))await ppGenerate(m);V.ym=D.ppgen4.split(',')[0];re();capToast('Four months proposed. Review each month, then approve it.',null)})();return}
@@ -5950,7 +5950,7 @@ function ppFromCap(it){const r=it.rec;if(!r||!r.act||!r.d)return null;const ym=p
 function ppUndoCap(c){const f=ppFind(c.id);if(!f)return;if(c.mode==='new'){if(f.s.gid)f.doc.del.push({gid:f.s.gid,id:f.s.id,d:f.s.d});f.doc.s=f.doc.s.filter(x=>x.id!==c.id)}else{f.s.st=c.prev.st;if(c.prev.a==null)delete f.s.a;else f.s.a=c.prev.a;f.s.caps=(f.s.caps||[]).filter(h=>h!==c.h)}save(ppKey(f.ym))}
 // read-only handle for automated tests and diagnostics (it can do nothing the planner screen can't)
 window.AXPP=Object.freeze({ppT,ppSStart,ppSEnd,ppDim,ppDays,ppSY,ppSYMonths,ppPlan,ppDefaults,ppIsMin,ppOv,ppActual,ppStats,ppYear,ppDoc,ppFind,ppKey,ppS,ppSave,ppGenerate,ppApprove,
-  ppCalSync,ppShareSync,ppMove,ppSetStatus,ppReminders,ppDetect,ppSuggest,ppIcs,parse,addDays,monday,today:()=>today(),capDest:()=>CAPDEST,sync:()=>PPSYNC,share:()=>PPSH});
+  ppCalSync,ppShareSync,ppMove,ppSetStatus,ppReminders,ppDetect,ppSuggest,ppIcs,parse,addDays,weekStart,today:()=>today(),capDest:()=>CAPDEST,sync:()=>PPSYNC,share:()=>PPSH});
 // ================= /AXIS Pioneer Planner =================
 
 async function start(){
