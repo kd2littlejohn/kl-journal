@@ -119,7 +119,7 @@ jobs:
       always() && needs.changes.outputs.frontend == 'true' && needs.test.result == 'success' &&
       (needs.backend.result == 'success' || needs.backend.result == 'skipped')
     runs-on: ubuntu-latest
-    permissions: { contents: read, pages: write, id-token: write }
+    permissions: { contents: read, actions: read, pages: write, id-token: write }
     environment:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}
@@ -140,6 +140,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         if: steps.mode.outputs.type != 'legacy'
         with: { path: _site }
+      - name: Wait until GitHub lists the site package (it can lag a few seconds behind the upload)
+        if: steps.mode.outputs.type != 'legacy'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          for i in $(seq 1 24); do
+            n=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '[.artifacts[]|select(.name=="github-pages")]|length' 2>/dev/null || echo 0)
+            if [ "${n:-0}" -ge 1 ]; then echo "Site package is listed."; exit 0; fi
+            sleep 5
+          done
+          echo "::warning::GitHub still hasn't listed the site package after 2 minutes; trying to publish anyway."
       - id: pages
         if: steps.mode.outputs.type != 'legacy'
         uses: actions/deploy-pages@v4
@@ -172,7 +182,7 @@ jobs:
   redeploy-frontend:
     if: github.repository == 'kd2littlejohn/kl-journal' && github.event_name == 'workflow_dispatch' && inputs.action == 'redeploy-frontend'
     runs-on: ubuntu-latest
-    permissions: { contents: read, pages: write, id-token: write }
+    permissions: { contents: read, actions: read, pages: write, id-token: write }
     environment:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}
@@ -186,5 +196,14 @@ jobs:
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: _site }
+      - name: Wait until GitHub lists the site package (it can lag a few seconds behind the upload)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          for i in $(seq 1 24); do
+            n=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '[.artifacts[]|select(.name=="github-pages")]|length' 2>/dev/null || echo 0)
+            if [ "${n:-0}" -ge 1 ]; then echo "Site package is listed."; exit 0; fi
+            sleep 5
+          done
+          echo "::warning::GitHub still hasn't listed the site package after 2 minutes; trying to publish anyway."
       - id: pages
         uses: actions/deploy-pages@v4
