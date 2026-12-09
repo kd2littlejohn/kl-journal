@@ -3548,10 +3548,27 @@ function axMap(){const ic=(d)=>`<span class="axi"><svg viewBox="0 0 24 24" fill=
   ['Growth','Fitness, habits and goals','data-go="move"','<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>'],
   ['Intelligence','How AXIS organizes what you capture','data-act="axintel"','<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>']];
   return rc('mo-axis',`<img alt="" src="${AXEMB}" style="width:100%;height:100%;object-fit:contain">`,'Your AXIS','Life, centered. Where everything lives',`<p class="axphil">Capture freely. Think clearly. Live intentionally.</p><div class="axmap">${R.map(([t,d,a,p])=>`<button class="axrow" ${a}>${ic(p)}<span><b>${t}</b><small>${d}</small></span><span class="chev2">›</span></button>`).join('')}</div>`,false)}
+// AXIS Home: private dashboard launcher; Home Assistant enforces its own authentication.
+function axHomeOpen(event){
+  event.preventDefault();
+  if(!AXACCT || !AXME || AXME.admin!==true || AXME.minor) return false;
+  const key='axis-home-url:'+String(AXACCT.uid);
+  let saved=''; try{saved=localStorage.getItem(key)||''}catch(e){}
+  const value=prompt('Enter your private Home Assistant dashboard URL. Saved on this device only.',saved);
+  if(value===null) return false;
+  try{const u=new URL(value.trim()); if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.search||u.hash) throw Error(); try{localStorage.setItem(key,u.href)}catch(e){} window.open(u.href,'_blank','noopener,noreferrer')}catch(e){alert('Enter a valid HTTP or HTTPS dashboard URL without credentials, query or fragment.')}
+  return false;
+}
+function axHomeCard(){
+  if(!AXACCT || !AXME || AXME.admin!==true || AXME.minor) return '';
+  const icon=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-7 9 7v11h-6v-7H9v7H3z"/></svg>`;
+  return rc('mo-axis-home',icon,'AXIS Home','Private smart home dashboard',`<div style="background:linear-gradient(135deg,#315B91,#50436E);color:#F3E7D1;padding:16px;border-radius:14px;border-left:3px solid #E49A3A"><b>Home dashboard</b><p style="margin:8px 0;color:#D4DDED">Security, cameras, home modes and entertainment.</p><a href="#" onclick="return axHomeOpen(event)" style="display:inline-block;background:#F3E7D1;color:#182330;padding:10px 14px;border-radius:9px;font-weight:600;text-decoration:none">Open AXIS Home ↗</a></div><p class="calnote">Connect Tailscale first. Home Assistant may ask you to sign in separately. Live controls remain in Home Assistant.</p>`,false);
+}
 function vSetup(){
   const st=get('settings',setDef),g=st.goals||{};
   return `${axMap()}
   ${axCard()}
+  ${axHomeCard()}
   ${axLookCard()}
   ${wsCard()}
   ${rtCard()}
