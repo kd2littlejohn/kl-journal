@@ -17,7 +17,7 @@ const KEY = '';
 
 // Filled in by the release workflow at deploy time (version, commit, time). 'api' rises when operations are added;
 // operations are never removed or changed incompatibly, so older copies of the app keep working during updates.
-const AX_BUILD = { version: 'dev', commit: 'local', time: 0, api: 5 };
+const AX_BUILD = { version: 'dev', commit: 'local', time: 0, api: 6 };
 
 const FOLDER_NAME = 'KL Journal'; // keep: your existing Drive backups live in this folder
 const FILE_NAME = 'kl-journal-data.json';
@@ -676,7 +676,7 @@ function axCheckSession_(tok) {
   const mac = axB64u_(Utilities.computeHmacSha256Signature(p[0], AX_PROPS.getProperty('SESSION_SECRET')));
   if (!axEq_(mac, p[1])) throw new Error('signed_out');
   let s; try { s = JSON.parse(axStr_(axFromB64u_(p[0]))); } catch (e) { throw new Error('signed_out'); }
-  if (!(s.exp > Date.now())) throw new Error('signed_out');
+  if (!(s.exp > Date.now()) || s.kind === 'display' || s.sub === AX_DISPLAY_SUB) throw new Error('signed_out');
   const c = CacheService.getScriptCache(), ck = 'ax_s_' + s.sid;
   let ok = c.get(ck);
   if (!ok) {
@@ -907,14 +907,128 @@ function axSessions_(me) {
 }
 function axRevokeOne_(me, req) { const sid = String(req.sid || ''); axRevoke_(function (s) { return String(s.sid) === sid && axSubEq_(s.sub, me.sub); }); if (sid) ntDropDevices_(function (v) { return v.sid === sid && axSubEq_(v.sub, me.sub); }); return { ok: true }; }
 
+
+// ---------- household displays (API 6) ----------
+// A shared screen (e.g. the AXIS Home iPad on the kitchen wall) gets its own kind of session. It is not a member:
+// it can call only the display operations below, every member operation refuses it, and what it receives is filtered
+// here on the server: first names and colours, shared events (Busy events stay Busy), today's chores without
+// allowance amounts, shopping lists and general announcements. No emails, pay, goals, assignments or private data.
+// An administrator pairs it with a 6-digit code and can revoke it at any time from AXIS.
+const AX_DISPLAY_SUB = 'display';
+const AX_DISPLAY_DAYS = 365;
+const AX_DISPLAY_OPS = { display_feed: 1 };
+function axDisplayPairCreate_(me, req) {
+  axNeedAdmin_(me);
+  const code = String(100000 + Math.floor(Math.random() * 900000));
+  const name = axStr2_(req.name, 40) || 'Household display';
+  CacheService.getScriptCache().put('ax_dpair_' + code, JSON.stringify({ by: axK_(me.sub), name: name }), 300);
+  return { code: code, seconds: 300, name: name };
+}
+function axDisplayClaim_(req) {
+  const c = CacheService.getScriptCache(), fails = Number(c.get('ax_dpair_fails') || 0);
+  if (fails >= 10) throw new Error('too_many_tries');
+  const code = String(req.code || '').replace(/\D/g, ''), k = 'ax_dpair_' + code, v = code.length === 6 ? c.get(k) : null;
+  if (!v) { c.put('ax_dpair_fails', String(fails + 1), 600); throw new Error('code_expired'); }
+  c.remove(k);
+  const p = JSON.parse(v);
+  const creator = axRows_('members').filter(function (x) { return axSubEq_(x.o.sub, p.by) && x.o.status === 'active' && axB(x.o.admin); })[0];
+  if (!creator) throw new Error('not_admin');
+  const sid = Utilities.getUuid(), exp = Date.now() + AX_DISPLAY_DAYS * 864e5;
+  axLocked_(function () { axAdd_('sessions', { sid: sid, sub: AX_DISPLAY_SUB, created: Date.now(), last: Date.now(), label: p.name, revoked: false }); });
+  return { d: axSign_({ sid: sid, sub: AX_DISPLAY_SUB, kind: 'display', exp: exp }), name: p.name, api: AX_BUILD.api };
+}
+function axCheckDisplay_(tok) {
+  const p = String(tok || '').split('.');
+  if (p.length !== 2) throw new Error('display_signed_out');
+  const mac = axB64u_(Utilities.computeHmacSha256Signature(p[0], AX_PROPS.getProperty('SESSION_SECRET')));
+  if (!axEq_(mac, p[1])) throw new Error('display_signed_out');
+  let s; try { s = JSON.parse(axStr_(axFromB64u_(p[0]))); } catch (e) { throw new Error('display_signed_out'); }
+  if (s.kind !== 'display' || s.sub !== AX_DISPLAY_SUB || !(s.exp > Date.now())) throw new Error('display_signed_out');
+  const c = CacheService.getScriptCache(), ck = 'ax_d_' + s.sid;
+  let label = c.get(ck);
+  if (!label) {
+    const r = axRows_('sessions').filter(function (x) { return String(x.o.sid) === s.sid; })[0];
+    if (!r || axB(r.o.revoked) || String(r.o.sub) !== AX_DISPLAY_SUB) throw new Error('display_signed_out');
+    label = String(r.o.label || 'Household display'); c.put(ck, label, 300);
+    if (Date.now() - Number(r.o.last) > 6 * 3600e3) { r.o.last = Date.now(); axSet_('sessions', r.row, r.o); }
+  }
+  return { sid: s.sid, label: label, display: true };
+}
+function axDisplayRows_() { return axRows_('sessions').filter(function (r) { return String(r.o.sub) === AX_DISPLAY_SUB && !axB(r.o.revoked); }); }
+function axDisplayList_(me) {
+  axNeedAdmin_(me);
+  return { displays: axDisplayRows_().map(function (r) { return { sid: String(r.o.sid), name: String(r.o.label), created: Number(r.o.created), last: Number(r.o.last) }; }) };
+}
+function axDisplayRevoke_(me, req) {
+  axNeedAdmin_(me);
+  const sid = String(req.sid || '');
+  axRevoke_(function (s) { return String(s.sid) === sid && String(s.sub) === AX_DISPLAY_SUB; });
+  CacheService.getScriptCache().remove('ax_d_' + sid);
+  return { ok: true };
+}
+// Days on which an event (or its repeats) covers a day in [from, to].
+function axDisplayDays_(ev, from, to) {
+  const s0 = String(ev.start).slice(0, 10), e0 = String(ev.end || ev.start).slice(0, 10);
+  const span = Math.max(0, Math.min(13, ntDiff_(s0, e0))), out = [];
+  for (let day = ntDayAdd_(from, -span); day <= to; day = ntDayAdd_(day, 1)) {
+    if (!ntRepeatsOn_(s0, ev.recur, day)) continue;
+    for (let i = 0; i <= span; i++) { const d = ntDayAdd_(day, i); if (d >= from && d <= to) out.push({ day: d, first: i === 0, last: i === span }); }
+  }
+  return out;
+}
+function axDisplayFeed_(dev, req) {
+  const today = ntNowParts_(Date.now()).day;
+  const back = Math.max(0, Math.min(7, Number(req.back) || 1)), ahead = Math.max(1, Math.min(62, Number(req.days) || 42));
+  const from = ntDayAdd_(today, -back), to = ntDayAdd_(today, ahead);
+  const people = axRows_('members').filter(function (r) { return r.o.status === 'active' && r.o.sub !== ''; }).map(function (r) {
+    return { id: axK_(r.o.sub), name: String(r.o.name || 'Someone').split(/\s+/)[0], color: String(r.o.color || '#bda16b'), role: ({ adult: 1, teen: 1, child: 1 })[r.o.role] ? String(r.o.role) : 'adult' };
+  });
+  const ids = {}; people.forEach(function (p) { ids[p.id] = 1; });
+  const fam = function (a) { return (Array.isArray(a) ? a : []).map(axK_).filter(function (x) { return ids[x]; }); };
+
+  const events = [];
+  axEvRows_().forEach(function (r) {
+    const ev = axEvParse_(r); if (!ev || !AX_EV_DT.test(String(ev.start || ''))) return;
+    const busy = ev.vis === 'busy', shift = ev.auto === 'shift';
+    const t0 = String(ev.start).slice(11, 16), t1 = String(ev.end || '').slice(11, 16);
+    axDisplayDays_(ev, from, to).forEach(function (x) {
+      const o = { id: ev.id + '@' + x.day, date: x.day, allday: !!ev.allday || !t0 || !x.first, who: busy ? fam([ev.owner]) : fam(ev.who), busy: busy };
+      if (!o.allday) { o.time = t0; if (t1 && x.last) o.end = t1; }
+      if (shift) o.shift = true;
+      if (!busy) { o.title = String(ev.title || 'Untitled'); o.kind = String(ev.kind || 'family'); if (ev.location) o.where = String(ev.location); if (ev.driver && ids[axK_(ev.driver)]) o.driver = axK_(ev.driver); }
+      events.push(o);
+    });
+  });
+  events.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.allday === b.allday ? String(a.time || '').localeCompare(String(b.time || '')) : a.allday ? -1 : 1); });
+
+  const items = []; axItRows_().forEach(function (r) { const d = axItParse_(r); if (d) items.push(d); });
+  const doneToday = {}; items.forEach(function (d) { if (d.type === 'done' && d.day === today) doneToday[d.chore] = { by: axK_(d.by), ok: !!d.ok }; });
+  const chores = items.filter(function (c) { return c.type === 'chore' && !c.paused && ntRepeatsOn_(c.start, c.recur, today); }).map(function (c) {
+    let who = fam(c.who);
+    if (c.mode === 'rotate' && who.length) { let k = 0; for (let d = c.start; d < today && k < 2000; d = ntDayAdd_(d, 1)) if (ntRepeatsOn_(c.start, c.recur, d)) k++; who = [axK_(c.who[k % c.who.length])].filter(function (x) { return ids[x]; }); }
+    const o = { id: c.id, title: String(c.title || 'Chore'), mode: String(c.mode || 'fixed'), who: c.mode === 'anyone' ? [] : who, win: String(c.win || 'any'), check: !!c.check };
+    if (doneToday[c.id]) o.done = doneToday[c.id];
+    return o;
+  });
+  const lists = items.filter(function (d) { return d.type === 'shoplist'; }).map(function (l) {
+    return { id: l.id, name: String(l.name || 'Shopping'), items: items.filter(function (x) { return x.type === 'shop' && x.list === l.id; }).map(function (x) { const o = { id: x.id, text: String(x.text || ''), done: !!x.done }; if (x.qty) o.qty = String(x.qty); return o; }) };
+  });
+  const notes = items.filter(function (n) { return n.type === 'note' && n.text && !(n.to && n.to.length) && !(n.until && n.until < today); })
+    .map(function (n) { return { id: n.id, text: String(n.text), pinned: !!n.pinned, by: ids[n.owner] ? n.owner : '', at: n.updated }; })
+    .sort(function (a, b) { return (b.pinned - a.pinned) || (b.at - a.at); }).slice(0, 20);
+  return { api: AX_BUILD.api, display: dev.label, tz: ntTz_(), today: today, from: from, to: to, at: Date.now(), people: people, events: events, chores: chores, lists: lists, notes: notes };
+}
+
 // ---------- routing ----------
-const AX_OPEN = { auth_google: 1, auth_code: 1, pair_claim: 1, hello: 1 };
+const AX_OPEN = { auth_google: 1, auth_code: 1, pair_claim: 1, hello: 1, display_claim: 1, display_feed: 1 };
 const AX_OWNER_ONLY = { ping: 1, calendars: 1, events: 1, create: 1, cal_put: 1, cal_del: 1, load: 1, save: 1, legacy_off: 1, sys_status: 1 };
 function axRoute_(req, e) {
   if (req.op === 'hello') return { ok: true, configured: !!axClientId_(), clientId: axClientId_(), legacy: axLegacyOpen_(), build: AX_BUILD, schema: axSchemaNow_(), schemaLatest: axSchemaLatest_(), migrationError: AX_PROPS.getProperty('MIGRATION_ERROR') ? true : false };   // the client ID is public by design
   if (req.op === 'auth_google') return axAuthGoogle_(req);
   if (req.op === 'auth_code') return axAuthCode_(req);
   if (req.op === 'pair_claim') return axPairClaim_(req);
+  if (req.op === 'display_claim') return axDisplayClaim_(req);
+  if (AX_DISPLAY_OPS[req.op]) { const dev = axCheckDisplay_(req.d); if (req.op === 'display_feed') return axDisplayFeed_(dev, req); }
   const me = axCheckSession_(req.s);
   if (AX_OWNER_ONLY[req.op] && !me.owner) throw new Error('owner_only');
   if ((req.op === 'transcribe' || req.op === 'summarize' || req.op === 'vision') && me.minor && !axSettings_().allow_minor_ai) throw new Error('minor_ai_off');
@@ -928,6 +1042,9 @@ function axRoute_(req, e) {
     case 'blob_del': return axBlobDel_(me, req);
     case 'pair_create': return axPairCreate_(me);
     case 'sessions': return axSessions_(me);
+    case 'display_pair': return axDisplayPairCreate_(me, req);
+    case 'display_list': return axDisplayList_(me);
+    case 'display_revoke': return axDisplayRevoke_(me, req);
     case 'session_revoke': return axRevokeOne_(me, req);
     case 'signout': {
       axRevoke_(function (s) { return String(s.sid) === me.sid; });

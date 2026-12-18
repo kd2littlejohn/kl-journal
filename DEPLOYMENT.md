@@ -54,6 +54,23 @@ The planner keeps everything personal in the person's own encrypted documents (`
 - Family events with `auto: 'pioneer'`: approved ministry times shared as **Busy** only. The server strips titles, places and notes, and only the owner can change or delete them.
 - `hello` reports `api: 5`. Until the live backend reports 5, the app adds new sessions with the older `create` operation and asks you to move or remove changed ones in Google Calendar by hand. Family sharing waits for the update.
 
+## Household displays (v63, server API 6)
+
+A shared screen, such as the AXIS Home iPad on the kitchen wall, can show family information without anyone's Google sign-in on it. The backend gained five additive operations and no new tabs, so there is no migration:
+
+- `display_pair` (administrators): makes a 6-digit code, valid once for 5 minutes. In AXIS: **More › Account & family › Household displays › Pair a display**.
+- `display_claim` (no session): the display trades the code for its own **display session**, valid for a year. Guessing is limited the same way as device pairing.
+- `display_feed` (display session only): a household-safe snapshot, filtered on the server:
+  - first names, calendar colours and roles (adult, teen or child);
+  - shared events from yesterday to six weeks ahead, with repeats worked out. Busy events stay Busy: no title, place or kind. Shift days are marked as shifts. Notes and reminders are left out;
+  - today's chores, showing whose turn it is and whether they're done, with no allowance amounts or details;
+  - shopping lists, without item notes;
+  - current announcements, leaving out ones addressed to particular people.
+  It never includes emails, admin or minor flags, allowance, pay, goals, assignments, notifications or anyone's private encrypted data.
+- `display_list` and `display_revoke` (administrators): see paired displays and remove one. Removal signs it out at once.
+
+A display session isn't a member session. Every member operation refuses it, a member session can't read the display feed, and member sign-outs don't affect displays. `hello` reports `api: 6`. Older apps keep working because nothing existing changed.
+
 ## System status (owner only)
 
 Go to **More › System status**. Only the owner sees it; the server refuses the request for anyone else. It shows:

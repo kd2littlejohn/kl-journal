@@ -15,8 +15,8 @@ function family() {
 const live = env => env.calEvents.filter(e => !e.deleted);
 const put = (F, extra) => F.call('kevin', 'cal_put', Object.assign({ ref: 'pp:abc123', summary: 'Field service', startTime: '2027-01-11T10:00:00', endTime: '2027-01-11T12:00:00', description: 'AXIS Pioneer Planner · pp:abc123' }, extra || {}));
 
-test('the server reports API level 5 so the app knows the planner operations exist', () => {
-  const F = family(); assert.equal(F.env.post({ op: 'hello' }).build.api, 5);
+test('the server reports API level 5 or later so the app knows the planner operations exist', () => {
+  const F = family(); assert.ok(F.env.post({ op: 'hello' }).build.api >= 5);
 });
 test('approved session goes to Google Calendar once; retries and moves update the same event', () => {
   const F = family();

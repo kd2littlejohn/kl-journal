@@ -3922,7 +3922,7 @@ const AXCFG_DEFAULT={url:'',clientId:''};
 function axCfg(){try{const c=JSON.parse(localStorage.getItem('axis-google')||'null');if(c&&c.url&&c.clientId)return c}catch(e){}
   if(AXCFG_DEFAULT.url&&AXCFG_DEFAULT.clientId)return AXCFG_DEFAULT;return null}
 let AXKEYS=null,AXME=null,AXFAM=null,AXDEVICES=null,AXSYNC={st:'off',at:0,err:'',pending:0},AXPEND=null;
-const AXERR={not_invited:'This Google account isn’t part of the family yet. Ask a family administrator to add it.',signed_out:'You’ve been signed out on this device. Sign in again.',
+const AXERR={unknown_op:'The AXIS server hasn’t been updated for this yet. It updates automatically with the next release.',not_invited:'This Google account isn’t part of the family yet. Ask a family administrator to add it.',signed_out:'You’ve been signed out on this device. Sign in again.',
   bad_signature:'Google sign-in couldn’t be verified. Try again.',bad_audience:'This AXIS isn’t set up for that Google sign-in. Check the setup.',token_expired:'That sign-in took too long. Try again.',
   email_not_verified:'That Google account’s email isn’t verified.',not_configured:'Family accounts aren’t set up on the server yet.',code_expired:'That code has expired or was already used. Get a new one.',
   too_many_tries:'Too many wrong codes. Wait 10 minutes and try again.',bad_nonce:'That sign-in didn’t come from this device. Try again here.',not_admin:'Only a family administrator can do that.',
@@ -4210,7 +4210,7 @@ async function axLoadFamily(){if(!axOn())return;try{AXFAM=await axCall('family')
 // ---------- More › Account & family ----------
 const AXCOLORS=['#bda16b','#7fa7c9','#c98f7f','#8fbf8a','#b59ad1','#d1b35a','#6fb8b0','#d48aa8','#e0915a','#6f9bd8','#a3b857','#c48bd6'];   // calendar colors: separate from each person's theme
 const axSetupLink=()=>{const c=axCfg();return c?location.origin+location.pathname+'?axsetup='+btoa(JSON.stringify({url:c.url,clientId:c.clientId})).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''):''};
-let AXPAIR=null,AXCHG=null,AXNEWREC=null;
+let AXPAIR=null,AXCHG=null,AXNEWREC=null,AXDPAIR=null,AXDISPLAYS=null;
 function axCard(){if(window.claude)return rc('mo-account',IC.layers,'Account & family','Home-screen app only','<p class="calnote" style="margin:0">Family accounts work in the home-screen version of AXIS (kd2littlejohn.github.io/kl-journal). This Claude page keeps using its own private storage.</p>',false);
   const c=axCfg();let body,sub;
   if(!c){sub='Not connected';body=`<p class="calnote" style="margin-top:0">Family accounts run on your own Google Apps Script: everyone signs in with their own Google account, and private data is encrypted on each device. Follow SETUP-GOOGLE.md, then paste the two values here.</p>
@@ -4242,7 +4242,11 @@ function axFamilyHTML(adm){const F=AXFAM;if(!F)return '<p class="calnote">Loadin
     <p class="calnote">Then send them the setup link. They open it on their device and sign in with that Google account. Teens and children can’t be administrators; children under 13 with Family Link may need you to allow AXIS in Family Link.</p>
     <div class="chips"><button class="btn sm" data-axa="copysetup">Copy setup link</button></div>
     ${(F.invites||[]).map(i=>`<div class="axmem"><span class="axdot" style="background:transparent;border:1px dashed var(--mute)"></span><span><b>${esc(i.email)}</b><small>${roleL[i.role]||i.role}${i.admin?' · administrator':''} · waiting to sign in</small></span><button class="chip sm" data-axa="cancelinv" data-k="${esc(i.email)}">Cancel</button></div>`).join('')}
-    <label class="axchk" style="margin-top:8px"><input type="checkbox" data-axa="minorai" ${F.settings&&F.settings.allow_minor_ai?'checked':''}> Allow cloud AI features (transcription, summaries, photo reading) for members under 18</label>`:''}
+    <label class="axchk" style="margin-top:8px"><input type="checkbox" data-axa="minorai" ${F.settings&&F.settings.allow_minor_ai?'checked':''}> Allow cloud AI features (transcription, summaries, photo reading) for members under 18</label>
+    <h3 class="vh3">Household displays</h3><p class="calnote">A shared screen, such as the AXIS Home iPad on the wall. It shows first names, shared events (Busy events stay Busy), today’s chores, shopping lists and announcements. It never gets emails, allowance amounts or anyone’s private data, and it can’t change anything in AXIS.</p>
+    <div class="axinv"><input data-axd="name" placeholder="Name, e.g. Kitchen iPad" maxlength="40" aria-label="Display name"><button class="btn sm pri" data-axa="dpair">Pair a display</button><button class="btn sm" data-axa="dlist">Paired displays</button></div>
+    ${AXDPAIR?`<div class="axpair"><p>On <b>${esc(AXDPAIR.name)}</b>, open AXIS Home › <b>Settings › Connect to AXIS</b> and type:</p><p class="axrec">${esc(AXDPAIR.code)}</p><small class="muted">Works once, for 5 minutes.</small></div>`:''}
+    ${AXDISPLAYS?(AXDISPLAYS.length?AXDISPLAYS.map(d=>`<div class="axmem"><span class="axdot" style="background:var(--mute)"></span><span><b>${esc(d.name)}</b><small>paired ${esc(new Date(d.created).toLocaleDateString())} · last seen ${esc(new Date(d.last).toLocaleDateString())}</small></span><button class="chip sm" data-axa="drevoke" data-k="${esc(d.sid)}">Remove</button></div>`).join(''):'<p class="calnote">No displays are paired.</p>'):''}`:''}
   ${me.owner&&F.legacy!==false?`<h3 class="vh3">Old connection key</h3><p class="calnote">Your old shared key still works so nothing broke during the move. Once every device you use is signed in with Google, turn it off.</p><button class="btn sm" data-axa="legacyoff">Turn off the old key</button>`:''}`}
 document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-axa]');if(!b||!document.getElementById('main').contains(b))return;if(b.type==='checkbox')return;e.preventDefault();const a=b.dataset.axa,y=scrollY;
   const arm=lbl=>{if(b.dataset.armed)return true;b.dataset.armed=1;const o=b.textContent;b.textContent=lbl;setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent=o}},3500);return false};
@@ -4276,6 +4280,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
         await axCall('keys_put',{bundle:JSON.stringify(bundle)});AXME.keys=JSON.stringify(bundle)}catch(err){capToast(axErrTxt(err),null)}finally{raw.fill(0)}redraw();return}
     if(a==='devices'){AXDEVICES=(await axCall('sessions')).sessions;redraw();return}
     if(a==='revoke'){await axCall('session_revoke',{sid:b.dataset.k});AXDEVICES=(await axCall('sessions')).sessions;redraw();return}
+    if(a==='dpair'){const n=((document.querySelector('[data-axd=name]')||{}).value||'').trim();AXDPAIR=await axCall('display_pair',{name:n});redraw();setTimeout(()=>{AXDPAIR=null;if(S.tab==='setup'){const y2=scrollY;render();scrollTo(0,y2)}},300000);return}
+    if(a==='dlist'){AXDISPLAYS=(await axCall('display_list')).displays;redraw();return}
+    if(a==='drevoke'){if(!arm('Tap again to remove'))return;await axCall('display_revoke',{sid:b.dataset.k});AXDISPLAYS=(await axCall('display_list')).displays;capToast('Removed. That display is signed out of AXIS.',null);redraw();return}
     if(a==='invite'){const em=(document.querySelector('[data-axi=email]').value||'').trim(),role=document.querySelector('[data-axi=role]').value,ad=document.querySelector('[data-axi=admin]').checked;if(!/@/.test(em)){capToast(AXERR.bad_email,null);return}
       await axCall('invite',{email:em,role,admin:ad&&role==='adult'});await axLoadFamily();try{await navigator.clipboard.writeText(axSetupLink())}catch(_){}capToast('Added. Setup link copied — send it to '+em+'.',null);return}
     if(a==='copysetup'){try{await navigator.clipboard.writeText(axSetupLink());b.textContent='Copied'}catch(_){prompt('Setup link',axSetupLink())}return}
