@@ -128,3 +128,28 @@ test('legacy Drive backup cannot upload or restore widget pairing credentials, e
   assert.deepEqual(Object.keys(out[0]),['ordinary']);
   assert.equal(DQ.size,0);
 });
+
+test('native shortcut logs separate hours and minutes without invoking any Scriptable alerts',async()=>{
+  for(const file of ['widgets/axis-pioneering.js','widgets/staging/AXIS-Pioneer-Staging.js'].filter(f=>fs.existsSync(path.join(root,f)))){
+    const script=fs.readFileSync(path.join(root,file),'utf8');
+    const quick='async function quickRecord'+script.split('async function quickRecord')[1].split('async function menu')[0];
+    const queued=[],syncCalls=[];
+    const ctx=context({cfg:{},validateConfig:()=>true,td:'2026-12-20',cats:{'Group ministry':'h2h','Letter writing':'letter'},msg:'AXIS connected',enqueue:async(...a)=>queued.push(a),sync:async(quiet)=>syncCalls.push(quiet)});
+    vm.runInContext(quick,ctx);
+    assert.match(await ctx.quickRecord('AXIS|1|30|Letter writing'),/Saved 1h 30m/);
+    assert.deepEqual(queued,[['2026-12-20',90,'letter','widget']]);
+    assert.deepEqual(syncCalls,[true]);
+    ctx.msg='Offline / sync waiting';
+    assert.match(await ctx.quickRecord('AXIS|0|45|Group ministry'),/Queued for retry/);
+    for(const input of [null,'AXIS|0|0|Group ministry','AXIS|1|60|Group ministry','AXIS|24|1|Group ministry','AXIS|-1|0|Group ministry','AXIS|1.5|0|Group ministry','AXIS|1|0|toString','AXIS|1|0|Unknown'])await assert.rejects(ctx.quickRecord(input));
+    assert.equal(queued.length,2);
+    const expected=file.includes('staging')?'AXIS Record Test Time':'AXIS Record Time';
+    assert.ok(script.includes('shortcuts://run-shortcut?name='));
+    assert.ok(script.includes('encodeURIComponent("'+expected+'")'));
+    const tail=script.slice(script.indexOf('if(config.runsInWidget){await sync();Script.setWidget'));
+    const output=[];
+    const run=context({config:{runsInWidget:false,runsWithSiri:true},args:{shortcutParameter:'AXIS|1|30|Letter writing'},quickRecord:ctx.quickRecord,Script:{setShortcutOutput:x=>output.push(x),complete(){}},menu:()=>assert.fail('Shortcut opened Scriptable menu')});
+    await vm.runInContext('(async()=>{'+tail+'})()',run);
+    assert.match(output[0],/Saved 1h 30m/);
+  }
+});
