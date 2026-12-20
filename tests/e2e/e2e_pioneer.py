@@ -58,7 +58,7 @@ def part_a(b):
         print('   ', ym, '· ministry', r['total'], 'h · second job', r['job'], 'h', r['jobs'], '· SMPW', r['smpw'], '· congregation', r['cong'], '· personal', r['pers'], '· recovery weeks', str(r['recWeeks']) + '/' + str(r['weeks']), r['conf'] or '', flush=True)
         chk(ym + ': no ministry or second job during A-Shift, its commute or the rest after it; no 24h shifts back to back; no meeting, trade, recovery-day or no-break overlaps', not r['v'], r['v'])
         chk(ym + ': at least the 50-hour minimum is planned, or the shortfall is explained with options', r['total'] >= 50 or any('minimum' in c for c in r['conf']), r)
-        chk(ym + ': 48 second-job hours as 24-hour shifts, or the gap is explained', r['job'] >= 48 or any('Second job' in c for c in r['conf']), r)
+        chk(ym + ': 48 second-job hours as 24-hour shifts, or the gap is explained', r['job'] >= 48 or any('Redwood' in c for c in r['conf']), r)
         chk(ym + ': a recovery day every week where feasible (or a note saying why not)', r['recWeeks'] + r['noteWeeks'] >= r['weeks'], r)
         chk(ym + ': SMPW proposed only as tentative two-hour blocks, at most four', r['smpw'] <= 4 and r['smpwTent'], r)
         chk(ym + ': nothing on Tuesday (no congregation arrangement); Sunday ministry starts after the 10:00 meeting', not r['tueTen'] and all(t >= '12:00' for t in r['sunAfter']), r)
@@ -91,7 +91,7 @@ def part_a(b):
     chk('the calendar week starts on Sunday (Jan 1, 2027 is a Friday: 5 blank days before it)', pg.locator('.ppgrid .ppdh').first.inner_text() == 'S' and pg.locator('.ppgrid .ppdh').nth(1).inner_text() == 'M' and pg.locator('.ppgrid .ppc.emp').count() == 5)
     chk('week view runs Sunday to Saturday', E("()=>[parse(weekStart('2027-01-13')).getDay(),weekStart('2027-01-13'),weekStart('2027-01-17')].join()") == '0,2027-01-10,2027-01-17')
     chk('the month calendar shows A-Shift days in red', pg.locator('[data-ppday="2027-01-02"] .ppb').first.get_attribute('style').find('#c0392b') >= 0)
-    chk('colour key: A-Shift, second job, congregation, SMPW, personal, recovery', all(x in t for x in ['A-Shift', 'Second job', 'Congregation ministry', 'SMPW', 'Personal ministry', 'Recovery & family']))
+    chk('colour key: A-Shift, second job, congregation, SMPW, personal, recovery', all(x in t for x in ['A-Shift', 'Redwood', 'Congregation ministry', 'SMPW', 'Personal ministry', 'Recovery & family']))
     pg.click('[data-ppday="2027-01-16"]'); pg.wait_for_timeout(400)
     dp = pg.inner_text('.ppday')
     chk('a trade day explains itself and asks: working or off?', 'Capt Hayes' in dp and pg.locator('[data-ppfix="2027-01-16:work"]').count() == 1)
@@ -133,7 +133,7 @@ def part_a(b):
     pg.click('[data-ppgen="2027-01"]'); pg.wait_for_timeout(2000)
     chk('regenerating keeps completed, missed, confirmed and edited sessions', all(E("(id)=>!!ppFind(id)", i) for i in regen['keep']))
     st = pg.inner_text('.ppstats')
-    chk('summary: actual, remaining, projected, SMPW, second job, service year', all(x in st for x in ['Actual', 'Remaining', 'Projected', 'SMPW', 'Second job', 'Service year']))
+    chk('summary: actual, remaining, projected, SMPW, second job, service year', all(x in st for x in ['Actual', 'Remaining', 'Projected', 'SMPW', 'Redwood', 'Service year']))
     # ---- Smart Capture ----
     caps = E("""()=>{const b='2027-01-12',f=s=>{const r=ppDetect(s,b);return r?r.recs.map(x=>[x.act,x.cat||'',x.h||0,x.d].join(';')).join('|'):''};
       return {smpw:f('Completed two hours of SMPW.'),job:f('Worked 24 hours at my second job.'),fs:f('Did three hours of field service.'),rv:f('Schedule a return visit Tuesday.'),miss:f('Missed Wednesday morning service.'),none:f('Bought milk and eggs.')}}""")

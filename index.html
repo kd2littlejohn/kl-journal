@@ -574,6 +574,14 @@ body.has-hero header:not(.solid) #axbell{background:rgba(20,20,17,.42);border-co
 .sysrow{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.sysrow:first-of-type{border-top:0}.sysrow span{color:var(--mute)}.sysrow b{font-weight:600;text-align:right}.sysul{margin:6px 0 0 18px;padding:0;font-size:14px;display:grid;gap:4px}.sysmig{margin-top:10px}.sysmig summary{cursor:pointer;color:var(--mute);font-size:14px}
 .asgrow.focus{background:rgba(var(--acc-rgb),.10);border-radius:10px}.asgst{font-weight:600}.asgst.s-done{color:var(--gold,var(--acc))}.asgact{flex-wrap:wrap;justify-content:flex-end;max-width:52%}
 @media(max-width:420px){.asgrow{flex-wrap:wrap}.asgact{max-width:100%;width:100%;justify-content:flex-start;padding-left:16px}}
+/* Redwood calendar controls: use existing theme, responsive at phone widths. */
+.rw-card .rw-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.rw-card .rw-fields label{min-width:0;display:block}.rw-card .rw-fields input,.rw-card .rw-fields select{width:100%;min-width:0;box-sizing:border-box}
+.rw-card .rw-wide{grid-column:1/-1}.rw-card .rw-fields textarea{width:100%;min-width:0;box-sizing:border-box}
+.rw-card .rw-item{border-left:3px solid #3b7dd8;padding:8px 10px;margin-top:8px;overflow-wrap:anywhere}
+.rw-card .rw-item small{display:block;color:var(--mute)}.rw-card .rw-item .chips{margin-top:6px}
+.rw-card .chips{flex-wrap:wrap}.rw-card .rw-item .btn{min-height:38px}.rw-card .rw-msg{overflow-wrap:anywhere}
+@media(max-width:380px){.rw-card .rw-fields{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -2603,7 +2611,7 @@ function vToday(){
   const seg=S.seg||'day';
   const segs=`<div class="seg3" style="grid-template-columns:repeat(4,1fr)" role="group" aria-label="View">${[['day','Day'],['tasks','Tasks'],['week','Week'],['month','Month']].map(([k,l])=>`<button data-seg="${k}" aria-pressed="${seg===k}">${l}</button>`).join('')}</div>`;
   if(seg!=='day')return segs+({tasks:vTasks,week:vPlanWeek,month:vMonth})[seg]();
-  const d0=get('day-'+S.date,dayDef(S.date));const pc=planCard();
+  const d0=get('day-'+S.date,dayDef(S.date));const pc=planCard()+rwCalendarCard(S.date,S.date);
   return segs+inboxCard()+startCard(d0)+pc+`<p class="rem">${REM[parse(S.date).getDate()%REM.length]}</p><button class="helplink" data-act="help">How to use this journal</button>`;
 }
 function ents(d){if(!Array.isArray(d.entries)){const t=(d.text||'').trim();d.entries=t?[{id:uid(),title:'',text:d.text,at:null}]:[]}return d.entries}
@@ -2997,7 +3005,7 @@ const hhmm=s=>{const d=new Date(s);return pad(d.getHours())+':'+pad(d.getMinutes
 const flexTimes=()=>!get('settings',setDef).exactTimes;
 function dayRows(date,evList){
   const d=cache['day-'+date]||{},p=d.plan||{},done=d.evDone||{};
-  const evs=visEv(evList,date).filter(e=>!isHol(e.calId));
+  const evs=rwMergeEvents(visEv(evList,date),date,false).filter(e=>!isHol(e.calId));
   const nm=x=>(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
   const blocks=(p.blocks||[]).map((b,i)=>({b,i,win:b.win||winOfTm(b.tm)}));
   const byName=new Map(blocks.map(x=>[nm(x.b.t),x]));
@@ -3103,7 +3111,7 @@ async function loadRange(start,end,force){
 // Hide your "A shift" calendar event on any day that isn't set as a Shift day
 const SHIFTEV=/^\s*a[\s-]*shift\b/i;
 const visEv=(list,d)=>{if(dayType(d)==='S')return list||[];const re=schedule().mode==='cal'?shiftRe():SHIFTEV;return (list||[]).filter(e=>!re.test(e.t||''))};
-const rangeEvents=(start,end,d)=>{const r=RANGE[start+'|'+end];return visEv(r&&r.state==='ok'?(r.by[d]||[]):[],d)};
+const rangeEvents=(start,end,d)=>{const r=RANGE[start+'|'+end];return rwMergeEvents(visEv(r&&r.state==='ok'?(r.by[d]||[]):[],d),d,S.rwOnly)};
 function rangeNote(start,end){if(!MCP)return '';const r=RANGE[start+'|'+end];if(!r||r.state==='loading')return '<p class="calnote">Loading calendar…</p>';if(r.state==='err'){const [t,act]=calErrText(r.err);return `<p class="calnote">${esc(t)}${act==='allow'?' <button class="btn sm" data-act="rangeallow">Allow calendar</button>':act?' <button class="btn sm" data-act="rangeretry">Try again</button>':''}</p>`}return ''}
 function vPlan(){
   const seg=S.seg||'tasks';
@@ -3142,10 +3150,10 @@ function vPlanWeek(){
     const wty=dayType(d),wdc=dayCol(wty);return `<button class="wkrow ${d===today()?'now':''}" data-goday="${d}" style="border-left-color:${wdc}"><div class="wd"><b>${esc(fmtDate(d,{weekday:'short'}))}</b><span>${esc(fmtDate(d,{month:'short',day:'numeric'}))}</span></div><div>
       <div class="wtags"><span class="badge" style="background:${rgba(wdc,.22)};color:${wdc};border-color:${rgba(wdc,.5)}">${esc(TYNAME[wty]||wty)}${cl?' · '+esc(cl):''}</span><span class="mini" aria-label="Anchors">${ANCH.map(([k])=>`<i class="${lvl(day,k)>0?'on':''}"></i>`).join('')}</span>${(()=>{const r=dayRows(d,ev);return r.total?`<span class="calnote">${r.n}/${r.total} done</span>`:''})()}${dueN?`<span class="calnote">· ${dueN} task${dueN>1?'s':''}</span>`:''}</div>
       ${top?`<div class="wl"><small>Top:</small> ${esc(top.t)}</div>`:''}
-      ${ev.slice(0,3).map(e=>`<div class="wl"><span class="t">${e.all?'All day':esc(fmtTime(e.s))}</span>${esc(e.t)}</div>`).join('')}${ev.length>3?`<div class="wl"><small>+${ev.length-3} more</small></div>`:''}
+      ${ev.slice(0,3).map(e=>`<div class="wl"><span class="t">${e.all?'All day':esc(fmtTime(e.s))}</span>${e.redwood?'<span style="color:#3b7dd8">● </span>':''}${esc(e.t)}</div>`).join('')}${ev.length>3?`<div class="wl"><small>+${ev.length-3} more</small></div>`:''}
     </div></button>`}).join('');
   return `${sc.mode==='cycle'&&sc.s1?`<div class="seg3" style="grid-template-columns:1fr 1fr"><button data-view="week" aria-pressed="${!cyc}">Week</button><button data-view="cycle" aria-pressed="${cyc}">15-day cycle</button></div>`:''}
-  <div class="card">${rangeNote(start,end)}${rows}</div>
+  ${rwCalendarCard(start,addDays(end,-1),true)}<div class="card">${rangeNote(start,end)}${rows}</div>
   ${cyc?'':vWeek()}`;
 }
 function vMonth(){
@@ -3155,9 +3163,9 @@ function vMonth(){
   const start=ds[0],end=addDays(ds[ds.length-1],1);setTimeout(()=>loadRange(start,end),0);
   const sel=S.mday&&S.mday>=start&&S.mday<end?S.mday:(today().slice(0,7)===m?today():m+'-01');
   const cells=ds.map(d=>{const ev=rangeEvents(start,end,d),day=cache['day-'+d],has=day&&((day.text||'').trim()||ANCH.some(([k])=>lvl(day,k)>0)),tk=tkOn(d).length>0;
-    const ty=dayType(d),dc=dayCol(ty);return `<button class="mday ${d.slice(0,7)!==m?'out':''} ${d===today()?'now':''} ${d===sel?'sel':''}" data-mday="${d}" style="${d===sel?'':`background:${rgba(dc,.2)};`}${d===today()||d===sel?'':`border-color:${rgba(dc,.45)}`}" aria-label="${esc(fmtDate(d,{weekday:'long',month:'long',day:'numeric'}))} · ${esc(TYNAME[ty]||'')} day"><span class="dt" style="background:${dc}"></span><span class="n">${parse(d).getDate()}</span><span class="mdots">${ev.length?`<i></i>${ev.length>1?ev.length:''}`:''}${has?'<i class="e"></i>':''}${tk?'<i class="k"></i>':''}</span></button>`}).join('');
+    const ty=dayType(d),dc=dayCol(ty);return `<button class="mday ${d.slice(0,7)!==m?'out':''} ${d===today()?'now':''} ${d===sel?'sel':''}" data-mday="${d}" style="${d===sel?'':`background:${rgba(dc,.2)};`}${d===today()||d===sel?'':`border-color:${rgba(dc,.45)}`}" aria-label="${esc(fmtDate(d,{weekday:'long',month:'long',day:'numeric'}))} · ${esc(TYNAME[ty]||'')} day"><span class="dt" style="background:${dc}"></span><span class="n">${parse(d).getDate()}</span><span class="mdots">${ev.length?`<i${ev.some(e=>e.redwood)?' style="background:#3b7dd8"':''}></i>${ev.length>1?ev.length:''}`:''}${has?'<i class="e"></i>':''}${tk?'<i class="k"></i>':''}</span></button>`}).join('');
   const ev=rangeEvents(start,end,sel),day=cache['day-'+sel],due=tkOn(sel,true);
-  return `<div class="card">${rangeNote(start,end)}
+  return `${rwCalendarCard(sel,sel,true,m)}<div class="card">${rangeNote(start,end)}
     <div class="mgrid">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(x=>`<div class="h">${x}</div>`).join('')}${cells}</div>
     ${dayLegend([...new Set(ds.filter(x=>x.slice(0,7)===m).map(dayType))].sort((a,b)=>'SBLWO'.indexOf(a)-'SBLWO'.indexOf(b)))}
     <p class="calnote" style="margin-top:8px"><span class="mdots" style="display:inline-flex"><i></i></span> calendar · <span class="mdots" style="display:inline-flex"><i class="e"></i></span> journal entry · <span class="mdots" style="display:inline-flex"><i class="k"></i></span> task due</p>
@@ -3165,7 +3173,7 @@ function vMonth(){
   <div class="card">
     <h2>${esc(fmtDate(sel,{weekday:'long',month:'long',day:'numeric'}))}</h2>
     <p class="muted" style="margin:-4px 0 8px">${esc((TYPES.find(x=>x[0]===dayType(sel))||['',''])[1])} day${cycleLabel(sel)?' · '+esc(cycleLabel(sel)):''}</p>
-    ${ev.map(e=>`<div class="ev"><div class="tm">${e.all?'All day':esc(fmtTime(e.s))}</div><div class="nm">${esc(e.t)}<span class="cn">${esc(e.cal)}</span></div></div>`).join('')||(MCP?'<p class="calnote">Nothing on the calendar.</p>':'')}
+    ${ev.map(e=>`<div class="ev"><div class="tm">${e.all?'All day':esc(fmtTime(e.s))}</div><div class="nm">${e.redwood?'<span style="color:#3b7dd8">● </span>':''}${esc(e.t)}<span class="cn">${esc(e.cal)}</span></div></div>`).join('')||(MCP?'<p class="calnote">Nothing on the calendar.</p>':'')}
     ${due.length?`<div class="grp">Tasks</div>${due.map(taskRow).join('')}`:''}
     ${day&&(day.text||'').trim()?`<div class="grp">Journal</div><p style="margin:4px 0;color:var(--mute);font-size:15px">${esc(day.text.trim().slice(0,180))}${day.text.trim().length>180?'…':''}</p>`:''}
     <div class="chips" style="margin-top:12px"><button class="btn sm pri" data-goday="${sel}">Open this day</button>${MCP?`<button class="btn sm" data-act="newev" data-date="${sel}">+ Add event</button>`:''}</div>
@@ -3310,7 +3318,7 @@ function activeCals(){const off=get('settings',setDef).calOff||[];return (CALS||
 function normEvents(c,payload){
   return ((payload&&payload.events)||[]).filter(e=>e.status!=='cancelled'&&!(e.attendees||[]).some(a=>a.self&&a.responseStatus==='declined')).map(e=>{
     const all=!!(e.start&&e.start.date&&!e.start.dateTime);
-    return {id:e.id,t:e.summary||'(No title)',cal:calName(c),calId:c.id,all,en:all?((e.end&&e.end.date)||''):'',s:all?e.start.date:(e.start&&e.start.dateTime)||'',loc:e.location||'',hay:[e.summary,e.description,e.location,...(e.attendees||[]).map(a=>(a.displayName||'')+' '+(a.email||''))].filter(Boolean).join(' ').toLowerCase()}})}
+    return {id:e.id,t:e.summary||'(No title)',cal:calName(c),calId:c.id,all,en:all?((e.end&&e.end.date)||''):((e.end&&e.end.dateTime)||''),s:all?e.start.date:(e.start&&e.start.dateTime)||'',loc:e.location||'',hay:[e.summary,e.description,e.location,...(e.attendees||[]).map(a=>(a.displayName||'')+' '+(a.email||''))].filter(Boolean).join(' ').toLowerCase()}})}
 async function eventsFor(start,end,extra,stale,fresh,calFilter){
   await getCals(fresh);const cals=activeCals().filter(calFilter||(()=>true));
   const res=await Promise.allSettled(cals.map(c=>MCP.callTool(GC,'list_events',Object.assign({calendarId:c.id,startTime:start+'T00:00:00',endTime:end+'T00:00:00',orderBy:'startTime',pageSize:100},extra||{}),{cache:{staleTime:stale||120000,gcTime:86400000,refresh:!!fresh}}).then(r=>normEvents(c,r.payload))));
@@ -3333,7 +3341,7 @@ function calHTML(){
   if(c.state==='err'){const [t,act]=calErrText(c.err);return `<p class="calnote">${esc(t)}${act==='allow'?'<br><button class="btn sm" data-act="calallow">Allow calendar</button>':act?'<br><button class="btn sm" data-act="calretry">Try again</button>':''}</p>`}
   const cev=visEv(c.events,S.date);if(!cev.length)return '<p class="calnote">Nothing on the calendar.</p>';
   const show=S.calAll?cev:cev.slice(0,6);
-  return show.map(e=>`<div class="ev"><div class="tm">${e.all?'All day':esc(fmtTime(e.s))}</div><div class="nm">${esc(e.t)}<span class="cn">${esc(e.cal)}${e.loc?' · '+esc(e.loc):''}</span></div></div>`).join('')+
+  return show.map(e=>`<div class="ev"><div class="tm">${e.all?'All day':esc(fmtTime(e.s))}</div><div class="nm">${e.redwood?'<span style="color:#3b7dd8">● </span>':''}${esc(e.t)}<span class="cn">${esc(e.cal)}${e.loc?' · '+esc(e.loc):''}</span></div></div>`).join('')+
    (cev.length>6&&!S.calAll?`<button class="btn sm" style="margin-top:6px" data-act="calmore">Show ${cev.length-6} more</button>`:'')+
    (c.partial?'<p class="calnote" style="margin-top:6px">Some calendars couldn’t be loaded.</p>':'')}
 function paintCal(){const b=$('#sched');if(b)b.innerHTML=schedHTML();calStamp();const h=$('#herozone').querySelector('.hero');if(h&&S.tab==='today'){const t=document.createElement('div');t.innerHTML=heroFor();if(t.firstElementChild)h.replaceWith(t.firstElementChild)}}
@@ -5435,7 +5443,7 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
 
 // ---------- vocabulary ----------
 const PPCOL={ashift:'#c0392b',job:'#3b7dd8',cong:'#2e9e5b',smpw:'#c9a24a',personal:'#8e5bd0',recovery:'#7d8590'};
-const PPKIND={ashift:'A-Shift',job:'Second job',cong:'Congregation ministry',smpw:'SMPW',personal:'Personal ministry',recovery:'Recovery & family'};
+const PPKIND={ashift:'A-Shift',job:'Redwood',cong:'Congregation ministry',smpw:'SMPW',personal:'Personal ministry',recovery:'Recovery & family'};
 const PPCATS=[['h2h','House-to-house'],['smpw','SMPW'],['public','Public witnessing'],['rv','Return visits'],['bs','Bible studies'],['letter','Letter writing'],['phone','Telephone witnessing'],['informal','Informal witnessing'],['other','Other ministry']];
 const PPCATN=Object.fromEntries(PPCATS);
 const PPST={proposed:'Proposed',planned:'Planned',tentative:'Tentative',confirmed:'Confirmed',done:'Completed',partial:'Partly completed',missed:'Missed',cancelled:'Cancelled'};
@@ -5447,7 +5455,7 @@ function ppDefaults(owner){const A=(wd,t,dur)=>({id:'a'+wd+String(t).replace(':'
   return {v:1,on:!!owner,
     feat:{plan:true,track:true,smpw:true,job:!!owner,capture:true,share:false},
     minMonth:50,planMonth:52,yearGoal:600,syStart:9,
-    job:{min:48,pref:'2x24',start24:'07:00',start12:'07:00',commute:30,rest:4,match:'second job|2nd job|part[- ]?time job',title:'Second job'},
+    job:{min:48,pref:'2x24',start24:'07:00',start12:'07:00',commute:30,rest:4,match:'redwood|second job|2nd job|part[- ]?time job',title:'Redwood'},
     smpw:{blockH:2,target:4,time:'13:00'},
     rec:{perWeek:1},
     ash:{start:'07:00',hours:24,commute:30,rest:4},
@@ -5460,7 +5468,7 @@ function ppDefaults(owner){const A=(wd,t,dur)=>({id:'a'+wd+String(t).replace(':'
     prior:{},fix:{}}}
 function ppFill(p,d){Object.keys(d).forEach(k=>{if(p[k]===undefined)p[k]=JSON.parse(JSON.stringify(d[k]));else if(d[k]&&typeof d[k]==='object'&&!Array.isArray(d[k])&&p[k]&&typeof p[k]==='object')ppFill(p[k],d[k])});return p}
 let PPDEF=null;
-function ppS(){const st=get('settings',setDef);if(st.pp)return ppFill(st.pp,ppDefaults(false));
+function ppS(){const st=get('settings',setDef);if(st.pp){const p=ppFill(st.pp,ppDefaults(false));p.job.title='Redwood';return p}
   if(!PPDEF||PPDEF.o!==wsOwnerDefaults())PPDEF={o:wsOwnerDefaults(),p:ppDefaults(wsOwnerDefaults())};return PPDEF.p}
 function ppSave(){const st=get('settings',setDef);if(!st.pp)st.pp=ppS();save('settings')}
 const ppOn=()=>{try{return axModOn('spiritual')&&!!ppS().on}catch(e){return false}};
@@ -5480,7 +5488,83 @@ const ppMonthName=ym=>parse(ym+'-01').toLocaleDateString(undefined,{month:'long'
 const ppH=n=>{const r=Math.round((Number(n)||0)*100)/100;return (r%1===0?String(r):r.toFixed(r*10%1===0?1:2))+'h'};
 const ppFmtT=hm=>{const [h,m]=hm.split(':').map(Number);return new Date(2000,0,1,h,m).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})};
 const ppOv=(a1,b1,a2,b2)=>a1<b2&&a2<b1;
-const ppReRx=src=>{try{return new RegExp(src,'i')}catch(e){return /second job/i}};
+const ppReRx=src=>{try{return new RegExp('(?:redwood|second[- ]job|2nd job|part[- ]?time job)'+(src?'|(?:'+src+')':''),'i')}catch(e){return /redwood|second[- ]job|2nd job|part[- ]?time job/i}};
+
+// ---------- Redwood in the personal AXIS calendar ----------
+// Sessions are the canonical encrypted pp-YYYY-MM records; no parallel event store or server migration.
+function rwSessions(){return Object.keys(cache).filter(k=>/^pp-\d{4}-\d{2}$/.test(k)).flatMap(k=>cache[k].s||[])}
+function rwEnabled(){return !AXLOCKED&&(wsOwnerDefaults()||rwSessions().some(s=>s.k==='job')||ppS().feat.job===true)}
+function rwOnDay(d){const a=ppT(d,'00:00'),b=ppT(addDays(d,1),'00:00');return rwSessions().filter(s=>s.k==='job'&&s.t&&ppLive(s)&&ppOv(a,b,ppSStart(s),ppSEnd(s))).sort((x,y)=>ppSStart(x)-ppSStart(y))}
+function rwMergeEvents(list,d,only){if(!rwEnabled())return list||[];const own=rwOnDay(d),rx=ppReRx(ppS().job.match);
+  const events=(list||[]).filter(e=>!own.some(s=>s.gid===e.id||(e.hay||'').includes('pp:'+s.id)||(rx.test(e.t)&&Math.abs(new Date(e.s).getTime()-ppSStart(s))<60000))).map(e=>rx.test(e.t)?{...e,t:e.t.replace(/second[- ]job|2nd job/gi,'Redwood'),redwood:true}:e);
+  own.forEach(s=>events.push({id:'rw-'+s.id,t:ppTitle(s),s:new Date(ppSStart(s)).toISOString(),en:new Date(ppSEnd(s)).toISOString(),cal:'Redwood · '+(PPST[s.st]||s.st),loc:s.loc||'',all:false,redwood:true}));
+  return events.filter(e=>!only||e.redwood).sort((a,b)=>(Number(b.all)-Number(a.all))||String(a.s).localeCompare(String(b.s)))}
+function rwDates(d,f,until){if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return [];if(!f)return [d];if(!['daily','weekly','biweekly','monthly'].includes(f)||!until||until<d||until>addDays(d,366))return [];
+  const dates=[],base=parse(d);for(let day=d;day<=until;day=addDays(day,1)){const n=Math.round((parse(day)-base)/864e5);if(f==='daily'||f==='weekly'&&n%7===0||f==='biweekly'&&n%14===0||f==='monthly'&&parse(day).getDate()===base.getDate())dates.push(day)}return dates}
+function rwDraftConflict(s,cx,ignoreId){const P=ppS(),a=ppSStart(s),b=ppSEnd(s),fix=P.fix||{},sh=new Set(cx.shift||[]);
+  for(let d=addDays(s.d,-2);d<=addDays(ppD(b),1);d=addDays(d,1)){
+    if(fix[d]==='work'||fix[d]!=='off'&&(sh.has(d)||(!cx.src&&shiftOn()&&dayType(d)==='S'))){const t=ppT(d,P.ash.start),e=(P.ash.hours||24)===24?ppT(addDays(d,1),P.ash.start):t+(P.ash.hours||24)*3600000;if(ppOv(a,b,t-(P.ash.commute||0)*60000,e+(P.ash.commute||0)*60000))return 'Overlaps A-Shift on '+d;if(s.m>=1440&&a>=e&&a-e<86400000||s.m>=1440&&t>=b&&t-b<86400000)return 'Too close to A-Shift on '+d}
+    if((cx.trade||{})[d]&&!fix[d]&&ppOv(a,b,ppT(d,'00:00'),ppT(addDays(d,1),'00:00')))return 'Unconfirmed shift trade on '+d;
+  }
+  const overlaps=rwSessions().find(o=>o.id!==ignoreId&&o.t&&ppLive(o)&&o.k!=='log'&&ppOv(a,b,ppSStart(o),ppSEnd(o)));
+  if(overlaps)return 'Overlaps '+(PPKIND[overlaps.k]||'planned session');
+  if(rwSessions().some(o=>o.id!==ignoreId&&o.k==='job'&&o.t&&ppLive(o)&&(s.m>=1440||o.m>=1440)&&ppOv(a-86400000,b+86400000,ppSStart(o),ppSEnd(o))))return 'Two long Redwood shifts would be back to back';
+  const sources=[...(cx.job||[]),...(cx.ev||[]),...(cx.fam||[]),...(cx.tk||[])];
+  const clash=sources.find(([x,y,t,all,blocks])=>(!all||blocks)&&ppOv(a,b,x,y));if(clash)return 'Overlaps '+clash[2];
+  for(let d=addDays(s.d,-1);d<=ppD(b);d=addDays(d,1)){const meet=P.meet.find(m=>ppMeetOn(m,d)&&ppOv(a,b,ppT(d,m.t),ppT(d,m.t)+(m.dur||105)*60000));if(meet)return 'Overlaps '+meet.label}
+  return ''}
+let RWEDIT=null;
+function rwCalendarCard(from,to,filter=false,ym=ppYM(from)){if(!rwEnabled())return '';const st=ppStats(ym),start=ppT(from,'00:00'),end=ppT(addDays(to,1),'00:00'),rows=rwSessions().filter(s=>s.k==='job'&&s.d<=to&&(s.t?ppSEnd(s)>start:s.d>=from)&&ppSStart(s)<end).sort((a,b)=>ppSStart(a)-ppSStart(b)),f=RWEDIT;
+  return `<div class="card rw-card"><div class="chd"><h2>Redwood</h2><button class="btn sm pri" data-rwnew="${esc(from)}">＋ Add Redwood</button></div>
+  <div class="prog"><div class="pbar"><i style="width:${Math.min(100,st.jobDone/Math.max(1,st.jobMin)*100)}%;background:#3b7dd8"></i></div><span>${ppH(st.jobDone)} / ${ppH(st.jobMin)}</span></div>
+  <p class="calnote">${esc(ppMonthName(ym))} · ${ppH(st.jobPlan)} planned · ${ppH(Math.max(0,st.jobMin-st.jobDone))} remaining</p>
+  ${filter?`<div class="chips"><button class="chip sm" data-rwfilter aria-pressed="${!!S.rwOnly}">Redwood only</button></div>`:''}
+  ${f?`<form id="rw-form" class="rw-fields"><h3 class="rw-wide">${f.id?'Edit Redwood event':'Add Redwood event'}</h3>
+  <label class="rw-wide"><span class="lbl">Event name (optional)</span><input name="title" maxlength="100" value="${esc(f.title||'')}" placeholder="Shift"></label>
+  <label><span class="lbl">Date</span><input name="date" type="date" required value="${esc(f.d)}"></label>
+  <label><span class="lbl">Start</span><input name="start" type="time" required value="${esc(f.t||'07:00')}"></label>
+  <label><span class="lbl">End date</span><input name="endDate" type="date" required value="${esc(f.endDate||f.d)}"></label>
+  <label><span class="lbl">End</span><input name="end" type="time" required value="${esc(f.end||'19:00')}"></label>
+  <label class="rw-wide"><span class="lbl">Location</span><input name="location" maxlength="120" value="${esc(f.loc||'')}"></label>
+  <label class="rw-wide"><span class="lbl">Notes</span><textarea name="note" rows="2" maxlength="140">${esc(f.note||'')}</textarea></label>
+  ${!f.id?`<label><span class="lbl">Repeat</span><select name="repeat"><option value="">Never</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="biweekly">Every two weeks</option><option value="monthly">Monthly</option></select></label><label><span class="lbl">Repeat through</span><input name="until" type="date"></label><small class="rw-wide muted">Repeat dates become individual editable events (up to one year).</small>`:''}
+  <p class="recmsg rw-wide rw-msg" role="status"></p><div class="chips rw-wide"><button class="btn pri" type="submit">Save event</button><button class="btn" type="button" data-rwclose>Cancel</button></div></form>`:''}
+  ${rows.map(s=>`<div class="rw-item"><b>${esc(ppTitle(s))}</b><small>${esc(fmtDate(s.d,{weekday:'short',month:'short',day:'numeric'}))} · ${s.t?esc(ppFmtT(s.t)+' – '+ppFmtT(ppHM(ppSEnd(s))))+' · ':''}${ppH(s.m/60)} · ${esc(PPST[s.st]||s.st)}${s.a!=null?' · '+ppH(s.a)+' actual':''}</small>${s.loc?`<small>${esc(s.loc)}</small>`:''}
+  <div class="chips">${s.src==='cal'?'<small>From Google Calendar; edit there.</small>':`<button class="btn sm" data-rwedit="${esc(s.id)}">Edit</button><button class="btn sm" data-rwdel="${esc(s.id)}">Delete</button>`}
+  ${ppLive(s)&&!['done','partial'].includes(s.st)?`<button class="btn sm" data-rwdone="${esc(s.id)}">Mark completed</button>`:''}</div></div>`).join('')}
+  </div>`}
+function rwRefresh(){const y=scrollY;render();scrollTo(0,y)}
+document.addEventListener('click',e=>{const btn=e.target.closest&&e.target.closest('[data-rwnew],[data-rwedit],[data-rwclose],[data-rwdel],[data-rwdone],[data-rwfilter]');if(!btn||!main.contains(btn))return;e.preventDefault();const D=btn.dataset;
+  if('rwfilter' in D){S.rwOnly=!S.rwOnly;rwRefresh();return}
+  if(D.rwnew){RWEDIT={d:D.rwnew,t:'07:00',endDate:D.rwnew,end:'19:00'};rwRefresh();return}
+  if('rwclose' in D){RWEDIT=null;rwRefresh();return}
+  const f=ppFind(D.rwedit||D.rwdel||D.rwdone);if(!f||f.s.k!=='job')return;const s=f.s;
+  if(D.rwedit&&s.src!=='cal'){RWEDIT={...s,endDate:ppD(ppSEnd(s)),end:ppHM(ppSEnd(s))};rwRefresh();return}
+  if(D.rwdel&&s.src!=='cal'){if(!btn.dataset.armed){btn.dataset.armed='1';btn.textContent='Tap again to delete';setTimeout(()=>{if(btn.isConnected){delete btn.dataset.armed;btn.textContent='Delete'}},4000);return}
+    if(s.gid)(f.doc.del=f.doc.del||[]).push({gid:s.gid,id:s.id,d:s.d});f.doc.s=f.doc.s.filter(o=>o.id!==s.id);ppSaveDoc(f.ym);ppCalSyncSoon();RWEDIT=null;rwRefresh();return}
+  if(D.rwdone){if(s.d>today()||s.t&&ppSEnd(s)>Date.now()){capToast('Mark the shift completed after it ends.',null);return}ppSetStatus(s.id,'done');rwRefresh()}
+},true);
+document.addEventListener('change',e=>{const f=e.target.closest&&e.target.closest('#rw-form');if(!f)return;if(e.target.name==='date'&&!RWEDIT.id){f.elements.endDate.value=f.elements.date.value}},true);
+document.addEventListener('submit',async e=>{const form=e.target;if(form.id!=='rw-form')return;e.preventDefault();const v=Object.fromEntries(new FormData(form)),msg=form.querySelector('.rw-msg'),btn=form.querySelector('[type=submit]'),old=RWEDIT&&RWEDIT.id?ppFind(RWEDIT.id):null;
+  const a=ppT(v.date,v.start),b=ppT(v.endDate,v.end),m=Math.round((b-a)/60000),span=Math.round((parse(v.endDate)-parse(v.date))/864e5);
+  if(!Number.isFinite(m)||m<=0||m>1500||span<0||span>1){msg.textContent='Choose an end after the start, up to one 24-hour shift.';return}
+  const dates=rwDates(v.date,v.repeat||'',v.until);if(!dates.length){msg.textContent='Choose a repeat end date within one year.';return}
+  const events=dates.map(d=>({k:'job',d,t:v.start,m:span===1&&v.start===v.end?1440:Math.round((ppT(addDays(d,span),v.end)-ppT(d,v.start))/60000),title:v.title.trim(),loc:v.location.trim(),note:v.note.trim(),st:'planned',src:'user',ed:true}));
+  if(events.some(s=>!Number.isFinite(s.m)||s.m<=0||s.m>1500)){msg.textContent='A repeat has an invalid duration. Check the start and end times.';return}
+  btn.disabled=true;msg.textContent='Checking your schedule…';const snapshots={},warnings=[];let incomplete=false;
+  try{for(const s of events){const ym=ppYM(s.d);if(!snapshots[ym]){try{snapshots[ym]=await ppGather(ym)}catch(_){snapshots[ym]=ppDoc(ym).cx||{}}}const cx=snapshots[ym];if(!cx.calOk)incomplete=true;const c=rwDraftConflict(s,cx,old&&old.s.id);if(c)warnings.push(s.d+': '+c)}
+    if(!form.isConnected)return;
+    // Consecutive instances must not overlap one another.
+    for(let i=1;i<events.length;i++)if(ppSEnd(events[i-1])+(events[i-1].m>=1440||events[i].m>=1440?86400000:0)>ppSStart(events[i]))warnings.push(events[i].d+': overlaps previous repeat');
+    if(warnings.length){msg.textContent=warnings.slice(0,4).join(' · ')+(warnings.length>4?' · and '+(warnings.length-4)+' more':'')+'. Choose another time.';return}
+    if(incomplete&&!confirm('Google Calendar could not be fully checked. Save to AXIS using the available schedule?')){msg.textContent='Not saved. Check your calendar connection and try again.';return}
+    if(old){const s=old.s,o=events[0];Object.assign(s,{d:o.d,t:o.t,m:o.m,title:o.title,loc:o.loc,note:o.note,ed:true});
+      if(ppYM(s.d)!==old.ym){old.doc.s=old.doc.s.filter(x=>x.id!==s.id);ppDoc(ppYM(s.d)).s.push(s);ppSaveDoc(ppYM(s.d))}ppSaveDoc(old.ym);if(old.doc.appr||s.gid)ppCalSyncSoon()}
+    else{for(const o of events)ppNewSess(ppYM(o.d),o)}
+    RWEDIT=null;capToast(events.length===1?'Redwood event saved.':events.length+' Redwood events saved.',null);rwRefresh()
+  }catch(err){if(form.isConnected)msg.textContent='Couldn’t save this event. Try again.'}finally{btn.disabled=false}
+},true);
+// ---------- /Redwood ----------
 
 // ---------- month documents ----------
 const ppKey=ym=>'pp-'+ym;
@@ -5545,15 +5629,15 @@ function ppPlan(ym,cx,keep,P,opt){P=P||ppS();opt=opt||{};const td=opt.today||tod
   const isShift=d=>shift.has(d);
   // what stays
   const kept=(keep||[]).map(s=>Object.assign({},s));kept.forEach(s=>{out.push(s);if(!ppLive(s))return;const a=ppSStart(s),b=ppSEnd(s);
-    if(s.k==='job'){const c=(Number(P.job.commute)||0)*MIN;B(a-c,b+c+(s.m>=1440?(Number(P.job.rest)||0)*HR:0),'Second job');B(ppT(s.d,'00:00'),ppT(addDays(s.d,1),'00:00'),'Second job day',1)}
+    if(s.k==='job'){const c=(Number(P.job.commute)||0)*MIN;B(a-c,b+c+(s.m>=1440?(Number(P.job.rest)||0)*HR:0),'Redwood');B(ppT(s.d,'00:00'),ppT(addDays(s.d,1),'00:00'),'Redwood day',1)}
     else if(s.k==='recovery')B(ppT(s.d,'00:00'),ppT(addDays(s.d,1),'00:00'),'Recovery & family',1);
     else B(a,b+(Number(P.brk)||0)*MIN,s.k)});
   const free=(a,b,ignoreDay)=>!busy.some(x=>(!ignoreDay||!x[3])&&ppOv(a,b,x[0],x[1]));
   const inMonth=d=>d.slice(0,7)===ym;
   // ----- second job -----
   const jobOn=P.feat.job!==false;let jobMin=0;const jobSess=[];
-  (cx.job||[]).forEach(([a,b,t])=>{const d=ppD(a);if(!inMonth(d))return;if(kept.some(s=>s.k==='job'&&Math.abs(ppSStart(s)-a)<HR))return;
-    const s={id:'j'+a.toString(36),k:'job',d,t:ppHM(a),m:Math.round((b-a)/MIN),st:'confirmed',src:'cal',note:t};out.push(s);jobSess.push(s);B(a-(P.job.commute||0)*MIN,b+(P.job.commute||0)*MIN,'Second job');B(ppT(d,'00:00'),ppT(addDays(d,1),'00:00'),'Second job day',1)});
+  (cx.job||[]).forEach(([a,b,t])=>{const d=ppD(a);if(!inMonth(d)||!Number.isFinite(b)||b<=a)return;if(kept.some(s=>s.k==='job'&&Math.abs(ppSStart(s)-a)<60000))return;
+    const s={id:'j'+a.toString(36),k:'job',d,t:ppHM(a),m:Math.round((b-a)/MIN),st:'confirmed',src:'cal',note:t};out.push(s);jobSess.push(s);B(a-(P.job.commute||0)*MIN,b+(P.job.commute||0)*MIN,'Redwood');B(ppT(d,'00:00'),ppT(addDays(d,1),'00:00'),'Redwood day',1)});
   out.filter(s=>s.k==='job'&&ppLive(s)&&inMonth(s.d)).forEach(s=>{jobMin+=Number(s.m)||0});
   if(jobOn){const need=()=>(Number(P.job.min)||0)*60-jobMin;
     const prevA=t=>{let r=null;ashIv.forEach(x=>{if(x[1]<=t)r=x});return r},nextA=t=>ashIv.find(x=>x[0]>=t)||null;
@@ -5569,10 +5653,10 @@ function ppPlan(ym,cx,keep,P,opt){P=P||ppS();opt=opt||{};const td=opt.today||tod
         const used=out.some(s=>s.k==='job'&&ppLive(s)&&stretchOf(s.d)===s0);return {d,score:(used?10:0)+Math.abs(pos-(n-1)/2)+(parse(d).getDay()===6?1.5:0)+(parse(d).getDay()===0?2:0)}}).sort((x,y)=>x.score-y.score||(x.d<y.d?-1:1));
       if(!cands.length)return false;const d=cands[0].d,st=len===24?P.job.start24:P.job.start12,a=ppT(d,st),com=(P.job.commute||0)*MIN;
       const s={id:uid(),k:'job',d,t:st,m:len*60,st:'proposed',src:'gen'};out.push(s);jobSess.push(s);jobMin+=len*60;
-      B(a-com,(len===24?ppT(addDays(d,1),st):a+len*HR)+com+(len===24?(Number(P.job.rest)||0)*HR:0),'Second job');B(ppT(d,'00:00'),ppT(addDays(d,1),'00:00'),'Second job day',1);return true};
+      B(a-com,(len===24?ppT(addDays(d,1),st):a+len*HR)+com+(len===24?(Number(P.job.rest)||0)*HR:0),'Redwood');B(ppT(d,'00:00'),ppT(addDays(d,1),'00:00'),'Redwood day',1);return true};
     const order=(V==='job12'?'4x12':P.job.pref)==='4x12'?[12,24]:[24,12];
     for(const len of order){let g=0;while(need()>0&&g++<8){if(len===12&&need()<=0)break;if(!place(len))break}if(need()<=0)break}
-    if(need()>0)conf.push({k:'job',t:'Second job: '+ppH(jobMin/60)+' of '+ppH(P.job.min)+' fit this month without back-to-back shifts, meetings or family commitments.'})}
+    if(need()>0)conf.push({k:'job',t:'Redwood: '+ppH(jobMin/60)+' of '+ppH(P.job.min)+' fit this month without back-to-back shifts, meetings or family commitments.'})}
   // ----- recovery: one unscheduled off-duty day each week when feasible -----
   const offDuty=d=>!isShift(d)&&!trade[d]&&!out.some(s=>s.k==='job'&&ppLive(s)&&s.d===d)&&!(cx.ld||[]).includes(d);
   const weeks=[...new Set(days.map(d=>weekStart(d)))];
@@ -5604,7 +5688,7 @@ function ppPlan(ym,cx,keep,P,opt){P=P||ppS();opt=opt||{};const td=opt.today||tod
     pool.sort((x,y)=>weekMin(x.d)-weekMin(y.d)||(x.d<y.d?-1:x.d>y.d?1:0)||(x.t<y.t?-1:1));const x=pool[0];x.used=true;
     const s={id:uid(),k:x.k,cat:x.cat,d:x.d,t:x.t,m:x.m,st:x.k==='smpw'?'tentative':'proposed',src:'gen'};if(x.k==='smpw')smpwN++;out.push(s);total+=x.m;
     const a=ppT(x.d,x.t);B(a,a+x.m*MIN+(P.brk||60)*MIN,x.k)}
-  if(total<minimum)conf.push({k:'hours',t:'This plan reaches '+ppH(total/60)+' of the '+ppH(P.minMonth)+' minimum. Open time is limited by duty days, the second job, meetings and recovery days.'});
+  if(total<minimum)conf.push({k:'hours',t:'This plan reaches '+ppH(total/60)+' of the '+ppH(P.minMonth)+' minimum. Open time is limited by duty days, Redwood, meetings and recovery days.'});
   else if(total<target)note.push('This plan reaches '+ppH(total/60)+': above the '+ppH(P.minMonth)+' minimum, a little under your '+ppH(P.planMonth)+' plan.');
   if(smpwT&&smpwN<smpwT)note.push('Only '+smpwN+' of '+smpwT+' SMPW blocks fit. SMPW times are tentative until confirmed with the schedule.');
   Object.keys(trade).filter(inMonth).forEach(d=>conf.push({k:'trade',d,t:fmtDate(d,{weekday:'short',month:'short',day:'numeric'})+': '+trade[d]+'. Tell AXIS whether you’re working or off that day.'}));
@@ -5612,7 +5696,7 @@ function ppPlan(ym,cx,keep,P,opt){P=P||ppS();opt=opt||{};const td=opt.today||tod
 // what a different choice would change (offered when the plan falls short)
 function ppAlternatives(ym,cx,keep,P,base){const out=[],P2=P||ppS();
   const tryV=(v,label)=>{const r=ppPlan(ym,cx,keep,P2,{variant:v});if(r.total>base.total+0.4)out.push({v,t:label+' → '+ppH(r.total)+(r.total>=P2.minMonth?' (meets the minimum)':'')})};
-  if(P2.feat.job!==false&&P2.job.pref!=='4x12')tryV('job12','Use four 12-hour second-job shifts');
+  if(P2.feat.job!==false&&P2.job.pref!=='4x12')tryV('job12','Use four 12-hour Redwood shifts');
   tryV('eve3','Allow one more evening session in some weeks');
   tryV('rest2','Join 10:00 groups the morning after a shift (2 hours’ rest instead of '+(P2.ash.rest||4)+')');
   tryV('long','Lengthen congregation sessions to 2½ hours');
@@ -5625,7 +5709,7 @@ async function ppGenerate(ym,opt){opt=opt||{};const doc=ppDoc(ym),td=today();let
   try{cx=await (typeof window.__ppGather==='function'?window.__ppGather:ppGather)(ym)}catch(e){cx=null}
   if(!cx||(!cx.shift.length&&doc.cx&&doc.cx.shift&&doc.cx.shift.length))cx=Object.assign({},doc.cx||{},cx&&cx.shift.length?cx:{});   // offline: reuse the last snapshot
   cx=cx||{shift:[],trade:{},ev:[],ld:[],job:[],fam:[],tk:[],src:''};
-  const keep=(doc.s||[]).filter(s=>ppKeepOnRegen(s,td)&&s.src!=='cal');
+  const keep=(doc.s||[]).filter(s=>ppKeepOnRegen(s,td)&&(s.src!=='cal'||['done','partial','missed','cancelled'].includes(s.st)));
   (doc.s||[]).filter(s=>!keep.includes(s)&&s.gid).forEach(s=>doc.del.push({gid:s.gid,id:s.id,d:s.d}));
   const r=ppPlan(ym,cx,keep,ppS(),{today:td,variant:opt.variant||doc.variant||''});
   doc.s=r.s;doc.conf=r.conf;doc.note=r.note;doc.cx=cx;doc.gen=Date.now();doc.variant=opt.variant||doc.variant||'';
@@ -5679,19 +5763,19 @@ function ppSuggest(ym,n){const doc=ppDoc(ym),P=ppS(),td=today();if(ym<ppYM(td))r
 // ---------- Google Calendar (approved sessions only; one event per session, never duplicated) ----------
 let PPSYNC={busy:false,at:0,msg:'',api:null};
 const ppSyncKinds=new Set(['cong','smpw','personal','job']);
-function ppTitle(s){if(s.k==='job')return ppS().job.title||'Second job';if(s.k==='smpw')return s.st==='tentative'?'SMPW (tentative)':'SMPW';if(s.k==='cong')return 'Field service';return 'Ministry · '+(PPCATN[s.cat]||'Personal')}
-const ppGSig=s=>[s.d,s.t,s.m,ppTitle(s)].join('|');
+function ppTitle(s){if(s.k==='job')return s.title?'Redwood · '+s.title:'Redwood';if(s.k==='smpw')return s.st==='tentative'?'SMPW (tentative)':'SMPW';if(s.k==='cong')return 'Field service';return 'Ministry · '+(PPCATN[s.cat]||'Personal')}
+const ppGSig=s=>[s.d,s.t,s.m,ppTitle(s),...(s.k==='job'?[s.note||'',s.loc||'']:[])].join('|');
 async function ppApi(){if(PPSYNC.api!=null)return PPSYNC.api;try{const h=await axCall('hello',{},false);PPSYNC.api=Number(h&&h.build&&h.build.api)||0}catch(e){PPSYNC.api=0}return PPSYNC.api}
 let PPST1=null;function ppCalSyncSoon(){clearTimeout(PPST1);PPST1=setTimeout(()=>ppCalSync().catch(()=>{}),1500)}
 async function ppCalSync(){if(PPSYNC.busy||!ppOn())return;const owner=typeof bridgeOwner==='function'&&bridgeOwner();if(!owner){PPSYNC.msg=window.claude?'Calendar sync runs in the AXIS home-screen app.':'Google Calendar sync is available on the account that runs AXIS. You can export an .ics file instead.';return}
   if(!navigator.onLine){PPSYNC.msg='Offline. Calendar changes will sync when you’re back online.';return}
   PPSYNC.busy=true;let n=0,warn=0;const P=ppS(),cal=P.cal||undefined,full=axSess()?(await ppApi())>=5:false;
-  try{for(const k of Object.keys(cache).filter(k=>k.startsWith('pp-')).sort()){const doc=cache[k];if(!doc||!doc.appr)continue;let ch=false;
+  try{for(const k of Object.keys(cache).filter(k=>k.startsWith('pp-')).sort()){const doc=cache[k];if(!doc)continue;let ch=false;
       for(const x of (doc.del||[]).slice()){if(full){try{await bcall('cal_del',{calendarId:cal,gid:x.gid,ref:'pp:'+x.id});n++}catch(e){continue}}else warn++;doc.del=doc.del.filter(y=>y!==x);ch=true}
-      for(const s of doc.s||[]){if(!ppSyncKinds.has(s.k)||s.src==='cal')continue;const want=['planned','confirmed','tentative','done','partial'].includes(s.st);
+      for(const s of doc.s||[]){if(!ppSyncKinds.has(s.k)||s.src==='cal'||(!doc.appr&&!s.gid))continue;const want=['planned','confirmed','tentative','done','partial'].includes(s.st);
         if(!want){if(s.gid&&s.st==='cancelled'){if(full){try{await bcall('cal_del',{calendarId:cal,gid:s.gid,ref:'pp:'+s.id});delete s.gid;delete s.gsig;n++;ch=true}catch(e){}}else{s.gwarn='Remove this from Google Calendar by hand';ch=true}}continue}
         const sig=ppGSig(s);if(s.gid&&s.gsig===sig)continue;const a=ppSStart(s),b=ppSEnd(s),iso=t=>ppD(t)+'T'+ppHM(t)+':00';
-        const body={calendarId:cal,summary:ppTitle(s),startTime:iso(a),endTime:iso(b),description:'AXIS Pioneer Planner · pp:'+s.id};
+        const body={calendarId:cal,summary:ppTitle(s),startTime:iso(a),endTime:iso(b),description:'AXIS Pioneer Planner · pp:'+s.id+(s.k==='job'&&s.note?'\n'+s.note:''),...(s.k==='job'&&s.loc?{location:s.loc}:{})};
         try{if(full){const r=await bcall('cal_put',Object.assign({gid:s.gid||'',ref:'pp:'+s.id},body));s.gid=r.id;s.gsig=sig;delete s.gwarn;n++;ch=true}
           else if(!s.gid){const r=await MCP.callTool(GC,'create_event',body,{cache:false});s.gid=(r&&r.payload&&r.payload.id)||'';s.gsig=sig;n++;ch=true}
           else{s.gwarn='Changed after it was added. Update it in Google Calendar too (the server update for moving events isn’t live yet).';ch=true;warn++}}catch(e){if(/unknown_op/.test(String(e&&(e.code||e.message)))){PPSYNC.api=0}}}
@@ -5727,7 +5811,7 @@ function ppItemsOn(doc,d){const cx=doc.cx||{},P=ppS(),fix=P.fix||{},out=[];
   if(sh.has(d))out.push({k:'ashift',t:P.ash.start,m:(P.ash.hours||24)*60,label:'A-Shift',ro:1});
   if(sh.has(addDays(d,-1)))out.push({k:'ashift',t:'00:00',m:0,label:'Off A-Shift at '+ppFmtT(P.ash.start)+' · rest',ro:1,tail:1});
   (doc.s||[]).filter(s=>s.d===d).sort((a,b)=>(a.t||'')<(b.t||'')?-1:1).forEach(s=>out.push(s));
-  (doc.s||[]).filter(s=>s.k==='job'&&s.m>=1440&&addDays(s.d,1)===d&&ppLive(s)).forEach(s=>out.push({k:'job',t:'00:00',m:0,label:'Second job until '+ppFmtT(s.t),ro:1,tail:1}));
+  (doc.s||[]).filter(s=>s.k==='job'&&s.m>=1440&&addDays(s.d,1)===d&&ppLive(s)).forEach(s=>out.push({k:'job',t:'00:00',m:0,label:'Redwood until '+ppFmtT(s.t),ro:1,tail:1}));
   return out}
 function ppBar(it){if(it.k==='ashift')return `<i class="ppb" style="background:${PPCOL.ashift}${it.tail?';opacity:.45':''}"></i>`;
   const c=PPCOL[it.k==='log'?'personal':it.k]||'#888',dim=['cancelled','missed'].includes(it.st);
@@ -5742,7 +5826,7 @@ function ppWeekList(ym,doc){const V=ppV(),base=V.wk||weekStart(ppYM(today())===y
     ${days.map(d=>{const dd=cache[ppKey(ppYM(d))]||{s:[],cx:doc.cx},it=ppItemsOn(dd,d).filter(x=>!x.tail);
       return `<button class="ppwrow" data-ppday="${d}"><span class="ppwd"><b>${esc(fmtDate(d,{weekday:'short'}))}</b><small>${esc(fmtDate(d,{month:'short',day:'numeric'}))}</small></span><span class="ppwit">${it.map(x=>`<span class="ppchip" style="--c:${PPCOL[x.k==='log'?'personal':x.k]}">${esc(x.k==='recovery'?'Recovery & family':x.k==='ashift'?'A-Shift':(x.t&&x.k!=='log'?ppFmtT(x.t)+' ':'')+(x.label||PPKIND[x.k==='log'?'personal':x.k]))}${x.st&&!['planned','proposed','confirmed'].includes(x.st)?' · '+esc(PPST[x.st]):''}</span>`).join('')||'<small class="muted">Open</small>'}</span></button>`}).join('')}`}
 function ppSessRow(s,ym){const P=ppS(),ro=s.src==='cal',isMin=ppIsMin(s),done=s.st==='done'||s.st==='partial';
-  const head=s.k==='recovery'?'Recovery & family time':s.k==='job'?(P.job.title||'Second job')+' · '+ppFmtT(s.t)+' · '+ppH(s.m/60):(s.k==='log'?'Ministry logged':PPKIND[s.k])+(s.t&&s.k!=='log'?' · '+ppFmtT(s.t)+'–'+ppFmtT(ppHM(ppSEnd(s))):'');
+  const head=s.k==='recovery'?'Recovery & family time':s.k==='job'?ppTitle(s)+' · '+ppFmtT(s.t)+' · '+ppH(s.m/60):(s.k==='log'?'Ministry logged':PPKIND[s.k])+(s.t&&s.k!=='log'?' · '+ppFmtT(s.t)+'–'+ppFmtT(ppHM(ppSEnd(s))):'');
   return `<div class="ppsess" style="--c:${PPCOL[s.k==='log'?'personal':s.k]}"><div class="ppsh"><b>${esc(head)}</b><span class="ppst">${esc(PPST[s.st]||s.st)}${s.k!=='recovery'&&isMin&&s.cat?' · '+esc(PPCATN[s.cat]||''):''}${done?' · '+ppH(s.a):''}</span></div>
     ${s.note?`<small class="muted">${esc(s.note)}</small>`:''}${s.gwarn?`<small class="ppwarn">${esc(s.gwarn)}</small>`:''}${s.cap?'<small class="muted">From Smart Capture</small>':''}
     ${ro?'<small class="muted">From your calendar</small>':`<div class="chips ppact">
@@ -5753,7 +5837,7 @@ function ppSessRow(s,ym){const P=ppS(),ro=s.src==='cal',isMin=ppIsMin(s),done=s.
     ${S.ppedit===s.id&&!ro?`<div class="ppedit">
       <label><span class="lbl">Date</span><input type="date" data-ppf="d" data-id="${s.id}" value="${esc(s.d)}"></label>
       ${s.k!=='recovery'?`<label><span class="lbl">Start</span><input type="time" data-ppf="t" data-id="${s.id}" value="${esc(s.t||'')}"></label>
-      <label><span class="lbl">Planned length</span><select data-ppf="m" data-id="${s.id}">${(s.k==='job'?[720,1440]:[30,60,90,120,150,180,240]).map(n=>`<option value="${n}"${Number(s.m)===n?' selected':''}>${ppH(n/60)}</option>`).join('')}</select></label>`:''}
+      <label><span class="lbl">Planned length</span><select data-ppf="m" data-id="${s.id}">${(s.k==='job'?[...new Set([Number(s.m),240,360,480,600,720,1440])].sort((a,b)=>a-b):[30,60,90,120,150,180,240]).map(n=>`<option value="${n}"${Number(s.m)===n?' selected':''}>${ppH(n/60)}</option>`).join('')}</select></label>`:''}
       ${isMin?`<label><span class="lbl">Category</span><select data-ppf="cat" data-id="${s.id}">${PPCATS.map(([k,l])=>`<option value="${k}"${s.cat===k?' selected':''}>${l}</option>`).join('')}</select></label>`:''}
       ${isMin||s.k==='job'?`<label><span class="lbl">Actual hours</span><input type="number" inputmode="decimal" min="0" max="24" step="0.25" data-ppf="a" data-id="${s.id}" value="${s.a!=null?esc(s.a):''}" placeholder="${ppH(((s.m||0)-(s.brk||0))/60).replace('h','')}"></label>
       <label><span class="lbl">Break (minutes, not counted)</span><input type="number" inputmode="numeric" min="0" max="240" step="5" data-ppf="brk" data-id="${s.id}" value="${esc(s.brk||'')}"></label>`:''}
@@ -5769,7 +5853,7 @@ function ppDayPanel(ym,doc,d){const P=ppS(),it=ppItemsOn(doc,d),trade=(doc.cx&&d
     ${it.filter(x=>!x.ro).map(s=>ppSessRow(s,ym)).join('')}
     ${!it.length&&!meets.length&&!evs.length?'<p class="calnote">Nothing planned.</p>':''}
     <details class="more"><summary>Add to this day</summary><div class="ppadd">
-      <label><span class="lbl">What</span><select id="ppak"><option value="cong">Congregation ministry</option><option value="smpw">SMPW (tentative)</option><option value="personal">Personal ministry</option>${P.feat.job!==false?'<option value="job">Second job</option>':''}<option value="recovery">Recovery &amp; family</option><option value="log">Log completed ministry</option></select></label>
+      <label><span class="lbl">What</span><select id="ppak"><option value="cong">Congregation ministry</option><option value="smpw">SMPW (tentative)</option><option value="personal">Personal ministry</option>${P.feat.job!==false?'<option value="job">Redwood</option>':''}<option value="recovery">Recovery &amp; family</option><option value="log">Log completed ministry</option></select></label>
       <label><span class="lbl">Start</span><input type="time" id="ppat" value="10:00"></label>
       <label><span class="lbl">Hours</span><input type="number" id="ppam" inputmode="decimal" min="0.25" max="24" step="0.25" value="2"></label>
       <label><span class="lbl">Category</span><select id="ppac">${PPCATS.map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></label>
@@ -5780,11 +5864,11 @@ function ppSettingsHTML(){const P=ppS(),N=P.notify,W=['Sun','Mon','Tue','Wed','T
   return `<div class="card ppset">
     <h3 class="vh3">Goals</h3><div class="ppnums">${num('minMonth',P.minMonth,1,150,1,'Monthly minimum (hours)')}${num('planMonth',P.planMonth,1,150,1,'Planned monthly hours')}${num('yearGoal',P.yearGoal,1,1500,1,'Service-year goal (hours)')}</div>
     <p class="calnote">Service year: September through August.</p>
-    <h3 class="vh3">Features</h3>${tg('feat.plan',P.feat.plan!==false,'Schedule planning')}${tg('feat.track',P.feat.track!==false,'Ministry tracking')}${tg('feat.smpw',P.feat.smpw!==false,'SMPW blocks')}${tg('feat.job',P.feat.job!==false,'Second job')}${tg('feat.capture',P.feat.capture!==false,'Recognise ministry notes in Smart Capture')}${tg('feat.share',!!P.feat.share,'Show approved ministry times to family as “Busy” (no details)')}
-    <h3 class="vh3">Second job</h3><div class="ppnums">${num('job.min',P.job.min,0,200,1,'Monthly minimum (hours)')}${num('job.commute',P.job.commute,0,180,5,'Commute each way (min)')}${num('job.rest',P.job.rest,0,24,1,'Rest after a 24-hour shift (h)')}</div>
+    <h3 class="vh3">Features</h3>${tg('feat.plan',P.feat.plan!==false,'Schedule planning')}${tg('feat.track',P.feat.track!==false,'Ministry tracking')}${tg('feat.smpw',P.feat.smpw!==false,'SMPW blocks')}${tg('feat.job',P.feat.job!==false,'Redwood')}${tg('feat.capture',P.feat.capture!==false,'Recognise ministry notes in Smart Capture')}${tg('feat.share',!!P.feat.share,'Show approved ministry times to family as “Busy” (no details)')}
+    <h3 class="vh3">Redwood</h3><div class="ppnums">${num('job.min',P.job.min,0,200,1,'Monthly minimum (hours)')}${num('job.commute',P.job.commute,0,180,5,'Commute each way (min)')}${num('job.rest',P.job.rest,0,24,1,'Rest after a 24-hour shift (h)')}</div>
     <div class="chips" role="radiogroup" aria-label="Preferred arrangement"><button class="chip sm" data-ppjob="2x24" aria-pressed="${P.job.pref!=='4x12'}">Two 24-hour shifts</button><button class="chip sm" data-ppjob="4x12" aria-pressed="${P.job.pref==='4x12'}">Four 12-hour shifts</button></div>
     <div class="ppnums"><label class="ppnum"><span class="lbl">24-hour shift starts</span><input type="time" data-pps="job.start24" value="${esc(P.job.start24)}"></label><label class="ppnum"><span class="lbl">12-hour shift starts</span><input type="time" data-pps="job.start12" value="${esc(P.job.start12)}"></label></div>
-    <label class="ppnum wide"><span class="lbl">Calendar events that are second-job shifts (words)</span><input data-pps="job.match" value="${esc(P.job.match)}"></label>
+    <label class="ppnum wide"><span class="lbl">Calendar events that are Redwood shifts (words)</span><input data-pps="job.match" value="${esc(P.job.match)}"></label>
     <h3 class="vh3">A-Shift</h3><div class="ppnums"><label class="ppnum"><span class="lbl">Shift starts</span><input type="time" data-pps="ash.start" value="${esc(P.ash.start)}"></label>${num('ash.hours',P.ash.hours,1,48,1,'Length (h)')}${num('ash.commute',P.ash.commute,0,180,5,'Commute each way (min)')}${num('ash.rest',P.ash.rest,0,24,1,'Rest after the shift (h)')}</div>
     <p class="calnote">Duty days always come from your A-Shift calendar. AXIS never creates shift dates.</p>
     <h3 class="vh3">SMPW</h3><div class="ppnums">${num('smpw.blockH',P.smpw.blockH,0.5,6,0.5,'Hours per block')}${num('smpw.target',P.smpw.target,0,20,1,'Blocks a month')}<label class="ppnum"><span class="lbl">Usual start</span><input type="time" data-pps="smpw.time" value="${esc(P.smpw.time)}"></label></div>
@@ -5797,7 +5881,7 @@ function ppSettingsHTML(){const P=ppS(),N=P.notify,W=['Sun','Mon','Tue','Wed','T
     <label class="axchk"><input type="checkbox" data-pps="personal.on" ${P.personal.on!==false?'checked':''}> Plan personal ministry when needed</label>
     <h3 class="vh3">Meetings</h3>${P.meet.map(m=>`<div class="ppmeet"><b>${esc(m.label)}</b> <small class="muted">${W[m.wd]} ${esc(ppFmtT(m.t))}${m.from?' · from '+esc(fmtDate(m.from,{month:'short',day:'numeric',year:'numeric'})):''}${m.until?' · until '+esc(fmtDate(m.until,{month:'short',day:'numeric',year:'numeric'})):''}</small> <input type="time" data-ppmeet="${m.id}" value="${esc(m.t)}" aria-label="${esc(m.label)} time"></div>`).join('')}
     <h3 class="vh3">Google Calendar</h3><label class="ppnum wide"><span class="lbl">Add approved sessions to</span><select data-pps="cal"><option value="">Main calendar</option>${(typeof CALS!=='undefined'&&CALS||[]).filter(c=>!/holiday|import\.calendar/.test(c.id)).map(c=>`<option value="${esc(c.id)}"${P.cal===c.id?' selected':''}>${esc(c.summary||c.id)}</option>`).join('')}</select></label>
-    <h3 class="vh3">Reminders</h3>${tg('notify.sess',N.sess,'Before each ministry session')}${tg('notify.smpw',N.smpw,'The evening before an SMPW block')}${tg('notify.weekly',N.weekly,'Weekly progress (Saturday evening)')}${tg('notify.mid',N.mid,'Midmonth progress (the 15th)')}${tg('notify.job',N.job,'Second-job hours (the 20th, only if short)')}${tg('notify.plan',N.plan,'Plan next month (the 25th)')}${tg('notify.adj',N.adj,'Suggested adjustments (at most every 3 days)')}
+    <h3 class="vh3">Reminders</h3>${tg('notify.sess',N.sess,'Before each ministry session')}${tg('notify.smpw',N.smpw,'The evening before an SMPW block')}${tg('notify.weekly',N.weekly,'Weekly progress (Saturday evening)')}${tg('notify.mid',N.mid,'Midmonth progress (the 15th)')}${tg('notify.job',N.job,'Redwood hours (the 20th, only if short)')}${tg('notify.plan',N.plan,'Plan next month (the 25th)')}${tg('notify.adj',N.adj,'Suggested adjustments (at most every 3 days)')}
     <p class="calnote">At most two Pioneer Planner reminders a day.</p>
     <h3 class="vh3">Earlier months this service year</h3><p class="calnote" style="margin-top:0">Hours from before you used the planner, so the service-year total is complete.</p>
     <div class="ppnums">${ppSYMonths(ppSY(today())).filter(ym=>ym<ppYM(today())).map(ym=>`<label class="ppnum"><span class="lbl">${esc(parse(ym+'-01').toLocaleDateString(undefined,{month:'short',year:'numeric'}))}</span><input type="number" inputmode="decimal" min="0" max="300" step="0.25" data-ppprior="${ym}" value="${esc((P.prior||{})[ym]||'')}"></label>`).join('')||'<small class="muted">None yet.</small>'}</div>
@@ -5813,7 +5897,7 @@ function vPioneer(){const V=ppV(),ym=V.ym,doc=ppDoc(ym),P=ppS(),st=ppStats(ym,P)
     <div class="ppst1"><span class="lbl">Remaining</span><b>${ppH(st.rem)}</b><small>${st.daysLeft&&st.rem?'about '+ppH(Math.round(st.perWeek*4)/4)+' a week':st.rem?'':'goal met'}</small></div>
     <div class="ppst1"><span class="lbl">Projected</span><b>${ppH(st.proj)}</b><small>${st.tent?ppH(st.tent)+' tentative':doc.appr?'approved plan':has?'draft plan':'no plan yet'}</small></div>
     ${P.feat.smpw!==false?`<div class="ppst1"><span class="lbl">SMPW</span><b>${st.smpwBlocks} of ${st.smpwT}</b><small>blocks · ${ppH(st.smpwH)}</small></div>`:''}
-    ${job?`<div class="ppst1"><span class="lbl">Second job</span><b>${ppH(st.jobDone)}</b><small>of ${ppH(st.jobMin)}${st.jobPlan?' · '+ppH(st.jobPlan)+' planned':''}</small></div>`:''}
+    ${job?`<div class="ppst1"><span class="lbl">Redwood</span><b>${ppH(st.jobDone)}</b><small>of ${ppH(st.jobMin)}${st.jobPlan?' · '+ppH(st.jobPlan)+' planned':''}</small></div>`:''}
     <div class="ppst1 wide"><span class="lbl">Service year ${esc(Y.label)}</span><div class="prog"><div class="pbar"><i style="width:${Math.min(100,Y.ytd/Y.goal*100)}%"></i></div><span>${ppH(Y.ytd)} of ${ppH(Y.goal)} · projected ${ppH(Y.proj)}</span></div></div>
   </div>
   ${st.unmarked.length?`<div class="card ppnote"><b>${st.unmarked.length} past session${st.unmarked.length===1?'':'s'} to update</b><small>Tap a day to mark it completed, partly completed or missed.</small></div>`:''}
@@ -5831,7 +5915,7 @@ function vPioneer(){const V=ppV(),ym=V.ym,doc=ppDoc(ym),P=ppS(),st=ppStats(ym,P)
   <div class="card"><div class="seg3" role="tablist"><button role="tab" aria-selected="${V.view!=='week'}" data-ppview="month">Month</button><button role="tab" aria-selected="${V.view==='week'}" data-ppview="week">Week</button></div>
     ${V.view==='week'?ppWeekList(ym,doc):ppMonthGrid(ym,doc)}
     <div class="pplegend">${Object.entries(PPKIND).filter(([k])=>(k!=='job'||job)&&(k!=='smpw'||P.feat.smpw!==false)).map(([k,l])=>`<span><i style="background:${PPCOL[k]}"></i>${esc(l)}</span>`).join('')}<span><i class="tent" style="--c:var(--mute)"></i>Proposed / tentative</span></div></div>
-  ${V.day?ppDayPanel(ym,doc,V.day):''}
+  ${V.day?ppDayPanel(ym,doc,V.day):''}${rwCalendarCard(V.day||ym+'-01',V.day||ym+'-01',false,ym)}
   <div class="chips"><button class="btn sm" data-ppday="${ym===cur?td:ym+'-01'}">＋ Log ministry</button></div>
   <details class="more"><summary>Service year ${esc(Y.label)}</summary><div class="card"><div class="ppyr">${Y.rows.map(r=>`<div class="${r.ym===cur?'cur':''}"><span>${esc(parse(r.ym+'-01').toLocaleDateString(undefined,{month:'short'}))}</span><b>${r.ym<=cur?ppH(r.act):'—'}</b>${r.ym>=cur?`<small>${ppH(r.proj)} proj.</small>`:''}</div>`).join('')}</div>
     <p class="calnote">${ppH(Y.ytd)} so far. ${Y.ytd>=Y.goal?'Service-year goal reached.':'About '+ppH(Math.round(Y.perMonth*4)/4)+' a month from here reaches '+ppH(Y.goal)+'.'} Every hour you give matters.</p></div></details>
@@ -5852,13 +5936,13 @@ function ppNewSess(ym,o){const doc=ppDoc(ym),s=Object.assign({id:uid(),src:'user
 function ppConflictFor(s){const doc=ppDoc(ppYM(s.d)),P=ppS(),cx=doc.cx||{},a=ppSStart(s),b=ppSEnd(s);if(s.k==='recovery'||s.k==='log')return '';
   const sh=new Set((cx.shift||[]).filter(x=>(P.fix||{})[x]!=='off'));Object.keys(P.fix||{}).forEach(x=>{if(P.fix[x]==='work')sh.add(x)});
   for(const d of [addDays(s.d,-1),s.d,addDays(s.d,1)])if(sh.has(d)){const x=ppT(d,P.ash.start),y=x+(P.ash.hours||24)*3600000;if(ppOv(a,b,x,y))return 'That overlaps an A-Shift.'}
-  const j=(doc.s||[]).find(o=>o.id!==s.id&&o.k==='job'&&ppLive(o)&&ppOv(a,b,ppSStart(o),ppSEnd(o)));if(j&&s.k!=='job')return 'That overlaps a second-job shift.';
+  const j=rwSessions().find(o=>o.id!==s.id&&o.k==='job'&&o.t&&ppLive(o)&&ppOv(a,b,ppSStart(o),ppSEnd(o)));if(j)return 'That overlaps a Redwood shift.';
   if(s.k==='job'&&(doc.s||[]).some(o=>o.id!==s.id&&o.k==='job'&&o.m>=1440&&ppLive(o)&&ppOv(a-24*3600000,b+24*3600000,ppSStart(o),ppSEnd(o))))return 'That would make two 24-hour shifts back to back.';
   const m=(doc.s||[]).find(o=>o.id!==s.id&&ppIsMin(o)&&ppLive(o)&&ppIsMin(s)&&ppOv(a,b,ppSStart(o),ppSEnd(o)));if(m)return 'That overlaps another ministry session. Hours are only counted once.';
   return ''}
 function ppMove(id,field,val){const f=ppFind(id);if(!f)return '';const s=f.s,old=Object.assign({},s);
   if(field==='d'){if(!/^\d{4}-\d{2}-\d{2}$/.test(val))return '';s.d=val}else if(field==='t'){if(!/^\d{2}:\d{2}$/.test(val))return '';s.t=val}else if(field==='m')s.m=Number(val);
-  const c=ppConflictFor(s);if(c&&/A-Shift|second-job|back to back/.test(c)){Object.assign(s,old);return c}
+  const c=ppConflictFor(s);if(c&&/A-Shift|Redwood|back to back/.test(c)){Object.assign(s,old);return c}
   s.ed=true;if(ppYM(s.d)!==f.ym){f.doc.s=f.doc.s.filter(x=>x.id!==id);ppDoc(ppYM(s.d)).s.push(s);ppSaveDoc(ppYM(s.d))}save(ppKey(f.ym));if(f.doc.appr||ppDoc(ppYM(s.d)).appr)ppCalSyncSoon();ppShareSoon();return c}
 function ppSetStatus(id,st){const f=ppFind(id);if(!f)return;const s=f.s;
   if(st==='done'){if(s.st==='done'){s.st=s.k==='smpw'?'confirmed':f.doc.appr?'planned':'proposed';delete s.a}else{s.st='done';s.a=Math.max(0,((Number(s.m)||0)-(Number(s.brk)||0))/60)}}
@@ -5891,8 +5975,8 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   if(D.ppdel){const f=ppFind(D.ppdel);if(f){if(f.s.gid)f.doc.del.push({gid:f.s.gid,id:f.s.id,d:f.s.d});f.doc.s=f.doc.s.filter(x=>x.id!==D.ppdel);save(ppKey(f.ym));ppCalSyncSoon()}re();return}
   if(D.ppfix!=null){const [d,v]=D.ppfix.split(':');const P=ppS();P.fix=P.fix||{};if(v)P.fix[d]=v;else delete P.fix[d];ppSave();capToast(v==='off'?'Marked as off. Regenerate to use the open time.':v==='work'?'Marked as working. Regenerate to plan around it.':'Cleared.',null);re();return}
   if(D.ppadd){const d=D.ppadd,k=document.getElementById('ppak').value,t=document.getElementById('ppat').value||'10:00',h=Math.max(0.25,Math.min(24,Number(document.getElementById('ppam').value)||2)),cat=document.getElementById('ppac').value,doc=ppDoc(ppYM(d));
-    const o=k==='log'?{k:'log',d,t,timed:true,m:Math.round(h*60),a:h,st:'done',cat}:k==='recovery'?{k,d,t:'00:00',m:1440,st:doc.appr?'planned':'proposed'}:k==='job'?{k,d,t,m:h>12?1440:720,st:doc.appr?'planned':'proposed'}:{k,d,t,m:Math.round(h*60),cat:k==='smpw'?'smpw':cat,st:k==='smpw'?'tentative':(doc.appr?'planned':'proposed')};
-    const c=ppConflictFor(Object.assign({id:'x'},o));if(c&&/A-Shift|second-job|back to back/.test(c)){const m=document.getElementById('ppamsg');if(m)m.textContent=c+' Choose another time.';return}
+    const o=k==='log'?{k:'log',d,t,timed:true,m:Math.round(h*60),a:h,st:'done',cat}:k==='recovery'?{k,d,t:'00:00',m:1440,st:doc.appr?'planned':'proposed'}:k==='job'?{k,d,t,m:Math.round(h*60),st:doc.appr?'planned':'proposed'}:{k,d,t,m:Math.round(h*60),cat:k==='smpw'?'smpw':cat,st:k==='smpw'?'tentative':(doc.appr?'planned':'proposed')};
+    const c=ppConflictFor(Object.assign({id:'x'},o));if(c&&/A-Shift|Redwood|back to back/.test(c)){const m=document.getElementById('ppamsg');if(m)m.textContent=c+' Choose another time.';return}
     ppNewSess(ppYM(d),o);if(c)capToast(c,null);re();return}
   const P=ppS();
   if(D.ppjob){P.job.pref=D.ppjob;ppSave();re();return}
@@ -5901,7 +5985,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   if('pparradd' in D){const wd=Number(document.getElementById('ppnwd').value),t=document.getElementById('ppnt').value||'10:00';if(!P.arr.some(a=>Number(a.wd)===wd&&a.t===t)){P.arr.push({id:uid(),wd,t,dur:Number(P.sess)||120,on:true});ppSave()}re();return}},true);
 document.addEventListener('change',e=>{const el=e.target,D=el.dataset||{};if(!document.getElementById('main')||!document.getElementById('main').contains(el))return;const P=ppS();
   if(D.ppf){const f=ppFind(D.id);if(!f)return;const s=f.s,k=D.ppf;
-    if(k==='d'||k==='t'||k==='m'){const c=ppMove(D.id,k,el.value);if(c)capToast(c+(/A-Shift|second-job|back to back/.test(c)?' It wasn’t moved.':''),null);const y=scrollY;render();scrollTo(0,y);return}
+    if(k==='d'||k==='t'||k==='m'){const c=ppMove(D.id,k,el.value);if(c)capToast(c+(/A-Shift|Redwood|back to back/.test(c)?' It wasn’t moved.':''),null);const y=scrollY;render();scrollTo(0,y);return}
     if(k==='a'){const v=el.value===''?null:Math.max(0,Math.min(24,Number(el.value)||0));s.a=v;if(v!=null&&s.st!=='done'&&s.st!=='partial')s.st=v>=((s.m||0)-(s.brk||0))/60?'done':'partial'}
     else if(k==='brk'){s.brk=Math.max(0,Math.min(240,Number(el.value)||0));if(s.st==='done')s.a=Math.max(0,((s.m||0)-s.brk)/60)}
     else if(k==='cat')s.cat=el.value;else if(k==='note')s.note=el.value.trim().slice(0,140);
@@ -5928,7 +6012,7 @@ function ppReminders(){if(!ppOn())return [];const P=ppS(),N=P.notify,now=Date.no
   for(let i=0;i<8;i++){const d=addDays(td,i),wd=parse(d).getDay(),day=Number(d.slice(8));if(ppYM(d)!==ym)continue;
     if(N.weekly&&wd===6)out.push({id:'ppw'+d,at:at(d,'18:30'),t:'This month: '+ppH(st.act)+' of '+ppH(st.min)+'. '+PPSTATUS[st.status][0]+'.'});
     if(N.mid&&day===15)out.push({id:'ppm'+d,at:at(d,'18:00'),t:'Midmonth: '+ppH(st.act)+' so far, '+ppH(st.proj)+' projected. Every hour matters.'});
-    if(N.job&&P.feat.job!==false&&day===20&&st.jobDone+st.jobPlan<st.jobMin)out.push({id:'ppj'+d,at:at(d,'18:00'),t:'Second job: '+ppH(st.jobDone+st.jobPlan)+' of '+ppH(st.jobMin)+' planned this month.'});
+    if(N.job&&P.feat.job!==false&&day===20&&st.jobDone+st.jobPlan<st.jobMin)out.push({id:'ppj'+d,at:at(d,'18:00'),t:'Redwood: '+ppH(st.jobDone+st.jobPlan)+' of '+ppH(st.jobMin)+' planned this month.'});
     if(N.plan&&day===25&&!(cache[ppKey(nx)]&&cache[ppKey(nx)].appr))out.push({id:'ppp'+d,at:at(d,'18:00'),t:'Ready to plan '+ppMonthName(nx)+'? It only takes a few minutes.'})}
   if(N.adj&&st.status==='adjust'){const last=Number(P.lastAdj||0);if(now-last>3*864e5){const t=at(addDays(td,now>at(td,'18:00')?1:0),'18:00');out.push({id:'ppa'+ppD(t),at:t,t:'A small adjustment would help this month. There are open times that fit.'})}}
   const per={},kept=[];out.filter(r=>r.at>now-60000).sort((a,b)=>a.at-b.at).forEach(r=>{const k=ppD(r.at);per[k]=(per[k]||0)+1;if(per[k]<=2)kept.push(r)});return kept}
@@ -5970,7 +6054,7 @@ function ppDetect(s,base){if(!ppF('capture'))return null;const l=s.toLowerCase()
 function ppCapItem(s,r){const dl=fmtDate(r.d,{weekday:'short',month:'short',day:'numeric'}),base={id:uid(),src:s,kind:'pp',dest:'pp',cat:'spiritual',group:'Spiritual',date:r.d,time:'',win:'',imp:false,conf:'high',rec:r,sel:true,notes:[]};
   if(r.act==='miss'){base.title='Missed · '+dl+(r.label?' · '+r.label:'');base.notes.push(r.id?'Marks this session as missed and suggests open times that fit':'No planned session found that day, so nothing changes');if(!r.id){base.sel=false;base.conf='low'}}
   else if(r.act==='plan'){base.title=(r.cat==='bs'?'Bible study':'Return visit')+' · '+dl+' · '+ppFmtT(r.t);base.notes.push('Adds a personal ministry session to the Pioneer Planner')}
-  else if(r.act==='job'){base.title='Second job · '+ppH(r.h)+' · '+dl;const m=ppMatch(r.d,x=>x.k==='job'&&ppLive(x)&&x.st!=='done');base.notes.push(m?'Marks your planned shift completed':'Records second-job hours')}
+  else if(r.act==='job'){base.title='Redwood · '+ppH(r.h)+' · '+dl;const m=ppMatch(r.d,x=>x.k==='job'&&ppLive(x)&&x.st!=='done');base.notes.push(m?'Marks your planned shift completed':'Records Redwood hours')}
   else{base.title=(PPCATN[r.cat]||'Ministry')+' · '+ppH(r.h)+' · '+dl;base.notes.push(r.id?'Marks your planned '+r.label+' completed with '+ppH(r.h):'Logs completed ministry hours')}
   base.notes.push('Pioneer Planner');return base}
 const ppHasCap=h=>Object.keys(cache).some(k=>k.startsWith('pp-')&&(cache[k].s||[]).some(s=>s.cap===h||(s.caps||[]).includes(h)));
@@ -6014,7 +6098,7 @@ function quietPlannerItems(only){
     const add=(kind,t,d='')=>{
       if(!t||d&&d<td)return;
       const id=ym+'|'+kind+'|'+d+'|'+capHash(String(t).trim());
-      map.set(id,{id,ym,kind,t:String(t),d});
+      map.set(id,{id,ym,kind,t:String(t).replace(/second[- ]job/gi,'Redwood'),d});
     };
     for(const c of doc.conf||[]){
       if(!c)continue;
