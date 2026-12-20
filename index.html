@@ -3232,7 +3232,8 @@ function bridgeMCP(){const mem=new Map();return {
 let DQ=new Set(),dTimer=null,DSYNC={at:0,state:'',err:''};
 // the owner's existing plain Drive copy keeps running where it was already set up; it never starts on its own
 const driveOn=()=>bridgeOwner()&&!!BRIDGE&&BRIDGE.drive!==false;
-function driveQueue(k){if(k==='pp-widget-connection'||!driveOn())return;DQ.add(k);clearTimeout(dTimer);dTimer=setTimeout(drivePush,2500)}
+const drivePrivateKey=k=>k==='pp-widget-connection';
+function driveQueue(k){if(drivePrivateKey(k)||!driveOn())return;DQ.add(k);clearTimeout(dTimer);dTimer=setTimeout(drivePush,2500)}
 // Item-level merge so the same page edited on two devices keeps both sets of changes.
 const tomb=(doc,id)=>{if(!doc||!id)return;doc._gone=doc._gone||{};doc._gone[id]=Date.now()};
 const ikey=x=>x&&(x.id||('t:'+(x.t||'')));
@@ -3246,7 +3247,7 @@ function mergeDoc(key,a,b){if(!a||a._del===true)return b;if(!b||b._del===true)re
   if(/^day-/.test(key)&&Array.isArray(out.entries))syncText(out);
   out._u=Math.max(Number(a._u)||0,Number(b._u)||0);return out}
 const same=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
-async function drivePush(){if(!driveOn()||!DQ.size)return;const keys=[...DQ];DQ.clear();const docs={};let remote={},changed=false;
+async function drivePush(){if(!driveOn()||!DQ.size)return;const keys=[...DQ].filter(k=>!drivePrivateKey(k));DQ.clear();if(!keys.length)return;const docs={};let remote={},changed=false;
   try{remote=(await bcall('load')).docs||{}}catch(e){keys.forEach(k=>DQ.add(k));DSYNC={at:DSYNC.at,state:'err',err:e.code};clearTimeout(dTimer);dTimer=setTimeout(drivePush,60000);return}
   keys.forEach(k=>{if(!cache[k]){docs[k]={_del:true,_u:Date.now()};return}const rd=remote[k];let m=cache[k];
     if(rd&&rd._del!==true&&mergeLists(k).length){const mg=mergeDoc(k,cache[k],rd);if(!same(mg,cache[k])&&!dirty.has(k)){cache[k]=mg;changed=true}m=mg}
@@ -3256,13 +3257,13 @@ async function drivePush(){if(!driveOn()||!DQ.size)return;const keys=[...DQ];DQ.
   catch(e){keys.forEach(k=>DQ.add(k));DSYNC={at:DSYNC.at,state:'err',err:e.code};setStatus('Saved on this device · Drive backup will retry',false);clearTimeout(dTimer);dTimer=setTimeout(drivePush,60000)}}
 async function drivePull(){if(!driveOn())return;
   try{const r=await bcall('load');const docs=r.docs||{};let ch=0;
-    Object.keys(docs).forEach(k=>{if(dirty.has(k)||DQ.has(k))return;const rd=docs[k],ld=cache[k],ru=Number(rd&&rd._u)||0,lu=Number(ld&&ld._u)||0;
+    Object.keys(docs).forEach(k=>{if(drivePrivateKey(k)||dirty.has(k)||DQ.has(k))return;const rd=docs[k],ld=cache[k],ru=Number(rd&&rd._u)||0,lu=Number(ld&&ld._u)||0;
       if(rd&&rd._del){if(ld&&lu<ru){delete cache[k];ch++}return}
       if(!ld){cache[k]=rd;ch++;return}
       if(mergeLists(k).length){const mg=mergeDoc(k,ld,rd);if(!same(mg,ld)){cache[k]=mg;ch++}if(!same(mg,rd))DQ.add(k);return}
       if(ru>lu){cache[k]=rd;ch++}});
     // anything here that Drive doesn't have yet goes up
-    Object.keys(cache).forEach(k=>{const rd=docs[k],lu=Number(cache[k]&&cache[k]._u)||0;if(!rd||(lu>(Number(rd._u)||0)))DQ.add(k)});
+    Object.keys(cache).forEach(k=>{if(drivePrivateKey(k))return;const rd=docs[k],lu=Number(cache[k]&&cache[k]._u)||0;if(!rd||(lu>(Number(rd._u)||0)))DQ.add(k)});
     if(ch){lsSave();const busy=document.activeElement&&main.contains(document.activeElement)&&/INPUT|TEXTAREA/.test(document.activeElement.tagName);if(!busy){const y=scrollY;render();scrollTo(0,y)}}
     DSYNC={at:Date.now(),state:'ok'};if(DQ.size){clearTimeout(dTimer);dTimer=setTimeout(drivePush,1500)}else if(!dirty.size)setStatus('Saved · backed up to Drive')}
   catch(e){DSYNC={at:DSYNC.at,state:'err',err:e.code};setStatus('Saved on this device · couldn’t reach Drive',false)}}
