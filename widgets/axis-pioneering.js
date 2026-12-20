@@ -68,9 +68,9 @@ async function pair(){
 }
 async function record(source="widget"){
   const a=new Alert();a.title=source==="nwp"?"Import NW Publisher time":"Record ministry time";Object.keys(cats).forEach(x=>a.addAction(x));a.addCancelAction("Cancel");const i=await a.presentAlert();if(i<0)return;
-  const b=new Alert();b.title="Record time";b.message="Enter minutes for a single date. AXIS will review possible duplicates.";b.addTextField("Minutes","");b.addTextField("YYYY-MM-DD",td);b.addAction("Save");b.addCancelAction("Cancel");if(await b.presentAlert()<0)return;
-  const val=b.textFieldValue(0).trim(),m=Number(val),d=b.textFieldValue(1).trim();
-  if(!/^\d+$/.test(val)||m<1||m>1440||!validDate(d))throw Error("Enter 1–1440 minutes and a valid past or current date.");
+  const b=new Alert();b.title="Record time";b.message="Enter hours and minutes for one date. AXIS will review possible duplicates.";b.addTextField("Hours","0");b.addTextField("Minutes","0");b.addTextField("YYYY-MM-DD",td);b.addAction("Save");b.addCancelAction("Cancel");if(await b.presentAlert()<0)return;
+  const hv=b.textFieldValue(0).trim()||"0",mv=b.textFieldValue(1).trim()||"0",hours=Number(hv),minutes=Number(mv),m=hours*60+minutes,d=b.textFieldValue(2).trim();
+  if(!/^\d+$/.test(hv)||!/^\d+$/.test(mv)||hours>24||minutes>59||m<1||m>1440||!validDate(d))throw Error("Enter 0–24 hours, 0–59 minutes, a total of 1–1440 minutes, and a valid past or current date.");
   await enqueue(d,m,Object.values(cats)[i],source);await sync();await notice("Record saved","Open AXIS to import it into your planner. Possible duplicates will be listed for review.");
 }
 async function migrate(){
