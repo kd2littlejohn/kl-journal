@@ -113,3 +113,18 @@ test('record form accepts separate hours and minutes for both widget and NWP, re
     for(const v of [['0','0','2026-12-20'],['1','60','2026-12-20'],['24','1','2026-12-20'],['-1','30','2026-12-20'],['1.5','0','2026-12-20'],['1','0','2026-12-21']])await assert.rejects(run(v),/Enter 0–24 hours/);
   }
 });
+
+test('legacy Drive backup cannot upload or restore widget pairing credentials, even through a pull or stale queue',async()=>{
+  const code=html.split('const drivePrivateKey=')[1].split('function bridgeCard()')[0];
+  const secret='pp-widget-connection',cache={[secret]:{cfg:{token:'test-only'},_u:2},ordinary:{x:1,_u:2}};
+  const DQ=new Set([secret]),out=[];
+  const ctx=context({cache,DQ,dirty:new Set(),driveOn:()=>true,bcall:async(op,args)=>{if(op==='load')return {docs:{[secret]:{cfg:{token:'old'},_u:99}}};out.push(args.docs)},lsSave(){},setStatus(){},AXACCT:null,dTimer:null,DSYNC:{},render(){},scrollTo(){},main:{contains:()=>false},clearTimeout(){},setTimeout:()=>0});
+  vm.runInContext('const drivePrivateKey='+code,ctx);
+  await ctx.drivePull();
+  assert.equal(cache[secret].cfg.token,'test-only');
+  assert.ok(DQ.has('ordinary'));
+  await ctx.drivePush();
+  assert.equal(out.length,1);
+  assert.deepEqual(Object.keys(out[0]),['ordinary']);
+  assert.equal(DQ.size,0);
+});
