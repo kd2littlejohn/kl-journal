@@ -48,3 +48,50 @@ test('same-day completed entries require review and a command is imported only o
   assert.equal(doc.s.length,2);
   assert.equal(app.ppwImport({},{id:'x'},{...rec,date:'2026-99-99'},true).error,'Invalid entry');
 });
+
+test('isolated app, mailbox and widget round trip: offline retry, duplicate review, weekly totals',async()=>{
+  const {load}=require('../gas_mock'),crypto=require('node:crypto');
+  const env=load(path.join(root,'backend/Code.gs'),{owner:'kevin@example.com'});
+  env.ctx.setupAxis();env.ctx.axAdd_('members',{sub:'12345',email:'kevin@example.com',name:'Test',status:'active',role:'adult',admin:true});
+  const s=env.ctx.axNewSession_('12345','AXIS');
+  const cfg={v:1,url:'https://script.google.com/macros/s/test/exec',id:'w_'+crypto.randomBytes(16).toString('base64url'),token:'t_'+crypto.randomBytes(32).toString('base64url'),key:crypto.randomBytes(32).toString('base64url')};
+  const hash='h_'+crypto.createHash('sha256').update(cfg.token).digest('base64url');
+  assert.ok(env.post({op:'ppw_setup',s,id:cfg.id,hash}).ok);
+  const doc={s:[{id:'prior-week',d:'2026-12-19',k:'log',st:'done',a:2},{id:'axis',d:'2026-12-20',k:'log',st:'done',a:1}]};
+  const cache={'pp-widget-connection':{cfg},'pp-2026-12':doc};
+  const fixedTime=new Date(2026,11,22,12).getTime();
+  class FixedDate extends Date {constructor(...args){super(...(args.length?args:[fixedTime]))}static now(){return fixedTime}}
+  const dateKey=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const actual=list=>list.filter(x=>['done','partial'].includes(x.st)).reduce((n,x)=>n+x.a,0);
+  let pushFails=false;
+  const syncState={st:'ok'};
+  const app=context({Date:FixedDate,cache,today:()=> '2026-12-22',addDays:(d,n)=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return dateKey(x)},parse:d=>new Date(d+'T12:00:00'),ymd:dateKey,
+    ppS:()=>({minMonth:50}),ppYear:()=>({goal:600,ytd:actual(doc.s)}),ppYM:d=>d.slice(0,7),ppFind:id=>doc.s.find(x=>x.id===id),ppDoc:()=>doc,ppIsMin:()=>true,ppActual:actual,
+    ppSaveDoc(){},flush(){},flushAll(){},saveTimers:{},ppKey:d=>'pp-'+d,axOn:()=>true,AXPULLED:true,AXSYNC:syncState,AXQ:new Map(),
+    axPush:async()=>{syncState.st=pushFails?'error':'ok'},axCall:async(op,args)=>{const r=env.post({op,s,...args});if(r.error)throw Error(r.error);return r},document:{addEventListener(){},getElementById(){return null}}});
+  vm.runInContext(appCode,app);
+  const files=new Map(),labels=[];
+  class Stack{addText(v){labels.push(v);return {}} addSpacer(){} addStack(){return new Stack()} layoutHorizontally(){} layoutVertically(){} setPadding(){}}
+  let offline=false,lostReply=false;
+  const widget=context({Date:FixedDate,config:{runsInWidget:true},FileManager:{local:()=>({joinPath:(a,b)=>a+'/'+b,documentsDirectory:()=>'/test',fileExists:p=>files.has(p),readString:p=>files.get(p),writeString:(p,v)=>files.set(p,v)})},Keychain:{contains:()=>true,get:()=>JSON.stringify(cfg)},WebView:MockWebView,
+    Request:class{async loadJSON(){if(offline)throw Error('offline');const payload=JSON.parse(this.body),r=env.post(payload);if(lostReply&&payload.op==='ppw_submit'){lostReply=false;throw Error('response lost')}return r}},
+    ListWidget:Stack,Color:class{static white(){return 'white'}},Font:{semiboldSystemFont:n=>n,systemFont:n=>n},Script:{name:()=> 'Test'}});
+  vm.runInContext(fs.readFileSync(path.join(root,'widgets/axis-pioneering.js'),'utf8').split('if(config.runsInWidget){await sync();Script.setWidget')[0],widget);
+  const state=()=>vm.runInContext('state',widget);
+  const review=()=>vm.runInContext('PPW_REVIEW',app);
+  await app.ppwSync();await widget.sync();await widget.widget();
+  assert.ok(labels.includes('Week of Dec 20'));assert.ok(labels.includes('1 / 15h'));assert.ok(labels.includes('3 / 50h'));
+  offline=true;await widget.enqueue('2026-12-21',90,'letter');await widget.sync();
+  assert.equal(state().queue.length,1);assert.equal(state().queue[0].sent,false);
+  offline=false;lostReply=true;await widget.sync();assert.equal(state().queue[0].sent,false);
+  await widget.sync();assert.equal(state().queue[0].sent,true);
+  pushFails=true;await app.ppwSync();assert.equal(doc.s.length,3);assert.equal(env.post({op:'ppw_read',id:cfg.id,token:cfg.token}).pending.length,1);
+  pushFails=false;await app.ppwSync();await widget.sync();assert.equal(doc.s.length,3);assert.equal(state().queue.length,0);
+  await widget.enqueue('2026-12-20',60,'smpw','nwp');await widget.sync();await app.ppwSync();
+  assert.equal(review().length,1);assert.equal(doc.s.length,3);
+  await app.ppwSync('',review()[0].id);await widget.sync();assert.equal(state().queue.length,0);assert.equal(doc.s.length,3);
+  await widget.enqueue('2026-12-20',30,'other','nwp');await widget.sync();await app.ppwSync();
+  await app.ppwSync(review()[0].id);await widget.sync();assert.equal(doc.s.length,4);assert.equal(doc.s[3].widgetSource,'nwp');
+  labels.length=0;await widget.widget();assert.ok(labels.includes('3 / 15h'));assert.ok(labels.includes('5 / 50h'));
+  assert.ok(!JSON.stringify([...files.values()]).includes(cfg.key));assert.ok(!JSON.stringify([...files.values()]).includes('"minutes"'));
+});
