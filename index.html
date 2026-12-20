@@ -344,7 +344,15 @@ textarea.jtitle{min-height:0;border:0;border-bottom:1px solid var(--line);border
 .capkept{margin-top:8px;font-size:13px;color:var(--mute)}.capkept summary{cursor:pointer;min-height:36px;display:flex;align-items:center}.capkept p{margin:4px 0;font-family:Lora,Georgia,serif}
 .orgbtn{display:inline-flex;align-items:center;gap:6px}.orgbtn svg{width:16px;height:16px;color:var(--gold)}
 #captoast{position:fixed;left:12px;right:12px;bottom:calc(150px + env(safe-area-inset-bottom));z-index:24;display:none;align-items:center;gap:8px;max-width:560px;margin:0 auto;padding:10px 12px;border:1px solid var(--gline2);border-radius:14px;background:var(--card);color:var(--cream);font-size:14px}
-#captoast.show{display:flex}#captoast .ctx{flex:1;display:flex;align-items:center;gap:8px}#captoast .ctx svg{width:18px;height:18px;color:var(--gold);flex:none}#captoast button{background:none;border:1px solid var(--gline);border-radius:10px;color:var(--gold);font-weight:600;min-height:34px;padding:0 10px}
+.quiet-summary{display:flex;align-items:center;gap:8px;padding:6px 12px;margin:8px 0}
+.quiet-summary .quiet-review{min-width:0;flex:1;text-align:left;overflow-wrap:anywhere;min-height:44px}
+.quiet-summary .quiet-x,.quiet-row .quiet-x{min-height:44px;min-width:44px;flex:none}
+.quiet-row{display:flex;align-items:flex-start;gap:8px;border-top:1px solid var(--gline);padding:8px 0;min-width:0}
+.quiet-row:first-child{border-top:0}.quiet-row .quiet-body{flex:1;min-width:0;overflow-wrap:anywhere}
+.quiet-row .quiet-body p{margin:4px 0}.quiet-row .quiet-body button{min-height:44px}
+.quiet-options{margin:8px 0}.quiet-options summary,.quiet-history summary{cursor:pointer;color:var(--gold);padding:12px 0}
+.quiet-center .chips{flex-wrap:wrap}.quiet-center .chips button{min-height:44px}
+#captoast.show{display:flex}#captoast .ctx{min-width:0;overflow-wrap:anywhere;flex:1;display:flex;align-items:center;gap:8px}#captoast .ctx svg{width:18px;height:18px;color:var(--gold);flex:none}#captoast button{background:none;border:1px solid var(--gline);border-radius:10px;color:var(--gold);font-weight:600;min-height:34px;padding:0 10px}
 .dleg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:13px;color:var(--mute)}.dleg span{display:inline-flex;align-items:center;gap:6px}.dleg i{width:12px;height:12px;border-radius:3px;display:inline-block}
 .wkrow{border-left:3px solid transparent;padding-left:10px}
 .dcols{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:6px}.dcols label{display:flex;align-items:center;gap:10px;font-size:15px}.dcols input[type=color]{width:44px;height:36px;min-height:0;padding:2px;border-radius:8px;flex:none}
@@ -553,7 +561,7 @@ html[data-mode=light] .stbadge.scripture{color:#3b352b;border-color:rgba(59,53,4
 html[data-mode=light] body.has-hero header.solid{box-shadow:0 1px 0 var(--line)}html[data-mode=light] .famev.busy{background:repeating-linear-gradient(135deg,transparent 0 8px,rgba(var(--acc-rgb),.08) 8px 16px),var(--card)}
 
 /* AXIS Notifications */
-header #axbell{order:4;position:relative}header .axbell.hide{display:none}.axbadge{position:absolute;top:-5px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--danger);color:#fff;font:700 11px/18px Inter,system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px var(--bg)}
+header #axbell{order:4;position:relative;flex-shrink:0}header .axbell.hide{display:none}.axbadge{position:absolute;top:-5px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--danger);color:#fff;font:700 11px/18px Inter,system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px var(--bg)}
 body.has-hero header:not(.solid) #axbell{background:rgba(20,20,17,.42);border-color:rgba(var(--acc-rgb),.22);color:#f5f0e6}
 .ntrow{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}.ntrow:first-of-type{border-top:0}.nth+.ntrow{border-top:0}
 .ntdot{width:8px;height:8px;border-radius:50%;margin-top:8px;flex:none;background:transparent}.ntrow.unread .ntdot{background:var(--acc)}
@@ -1776,8 +1784,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 // upcoming timed tasks (next 7 days, including repeats) — used for in-app alerts and, if push is on, notifications
 function tkReminders(){const out=[],now=Date.now(),td=today();for(let i=0;i<7;i++){const d=addDays(td,i);tkOn(d).forEach(t=>{const tm=t.due===d?tkTime(t):(t.time||'');if(!tm||t.rem==='none')return;const at=new Date(d+'T'+tm).getTime()-(parseInt(t.rem,10)||0)*60000;if(at>now-60000)out.push({id:t.id,at,t:t.t.slice(0,120)})})}return out.sort((a,b)=>a.at-b.at).slice(0,100)}
 async function tkReminderCache(){try{if(!('caches' in window))return;const c=await caches.open('kl-remind');await c.put('./kl-remind.json',new Response(JSON.stringify(tkReminders()),{headers:{'content-type':'application/json'}}))}catch(e){}}
-const TKSEEN=new Set();
-setInterval(()=>{try{if(!READY||document.visibilityState!=='visible')return;const now=Date.now();tkReminders().forEach(r=>{if(r.at<=now&&now-r.at<5*60000&&!TKSEEN.has(r.id+r.at)){TKSEEN.add(r.id+r.at);capToast('⏰ '+esc(r.t),null);try{mrChime()}catch(_){}}})}catch(e){}},30000);
+setInterval(()=>{try{if(!READY||AXLOCKED||document.visibilityState!=='visible')return;const now=Date.now(),due=quietRecordReminders(tkReminders().filter(r=>r.at<=now&&now-r.at<5*60000));if(due.length){capToast(due.length===1?'⏰ '+esc(due[0].t):due.length+' reminders · open the bell to review',null,null,8000);ntBell();try{mrChime()}catch(_){}}}catch(e){}},30000);
 setTimeout(()=>{try{const m=location.search.match(/[?&]tk=([\w-]+)/);if(m&&findTask(m[1])){history.replaceState(null,'',location.pathname+location.hash);S.tab='today';S.seg='tasks';S.tkopen=m[1];render()}}catch(e){}},1600);
 // ================= /Task Scheduling =================
 // ================= Voice Capture =================
@@ -2478,10 +2485,10 @@ function capRun(text,ctx,trigger){if(!(text||'').trim())return;const res=capAnal
     if(safe.length){const y=scrollY;render();scrollTo(0,y)}
     if(safe.length||rest.length)capToast(`${SPARK}<span>${safe.length?`Added ${safe.length} item${safe.length>1?'s':''}`:'Smart Capture found something'}${rest.length?` · ${rest.length} to review`:''}</span>`,created,rest.length?{items:rest,kept:res.kept,ctx}:null);return}
   CAPS={items:res.items,kept:res.kept,ctx};capSheet()}
-function capToast(html,created,review){let t=$('#captoast');if(!t){t=document.createElement('div');t.id='captoast';document.body.appendChild(t)}
+function capToast(html,created,review,duration){let t=$('#captoast');if(!t){t=document.createElement('div');t.id='captoast';document.body.appendChild(t)}
   t.innerHTML=`<div class="ctx">${html}</div>${review?'<button data-ct="review">Review</button>':''}${created&&created.length?'<button data-ct="undo">Undo</button>':''}<button data-ct="x" aria-label="Dismiss">×</button>`;t.className='show';
   t.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.ct==='undo'){capUndo(created);t.className='';const y=scrollY;render();scrollTo(0,y)}else if(b.dataset.ct==='review'){t.className='';CAPS=review;capSheet()}else t.className=''};
-  clearTimeout(t._h);t._h=setTimeout(()=>{t.className=''},9000)}
+  clearTimeout(t._h);t._h=setTimeout(()=>{t.className=''},duration||(review||(created&&created.length)?8000:5000))}
 // ---------- what to do with a photo or recording (AXIS Intelligence) ----------
 const CAPMODES=[['text','Text only'],['journal','Journal entry'],['sum','Summary'],['tasks','Tasks'],['appts','Appointments'],['all','Everything']];
 function capFullText(C){if(!C)return '';if(C.imgs&&C.imgs.length)return C.imgs.map(im=>(im.text||'').trim()).filter(Boolean).join('\n\n');if(C.voice){const v=voItem(C.voice);return v?(v.text||''):''}return C.note||(C.ctx&&C.ctx.text)||''}
@@ -3665,7 +3672,7 @@ function render(){
   else if(S.tab==='today'){$('#title').textContent=S.date===today()?'Today':fmtDate(S.date,{weekday:'long'});$('#sub').textContent=fmtDate(S.date,{weekday:'long',month:'long',day:'numeric',year:'numeric'})+(S.date===today()?'':' · tap › to come back')}
   else if(S.tab==='spiritual'){$('#title').textContent='Spiritual';$('#sub').textContent=fmtDate(S.date,{weekday:'long',month:'long',day:'numeric'})+(S.date===today()?'':' · tap › to come back')}
   else if(S.tab==='plan'){$('#title').textContent='Plan';const cyc=S.view==='cycle'&&schedule().mode==='cycle'&&schedule().s1;$('#sub').textContent=S.seg==='week'?(cyc?'Cycle from '+fmtDate(S.cyc,{month:'long',day:'numeric'}):'Week of '+fmtDate(S.week,{month:'long',day:'numeric'})):S.seg==='month'?parse(S.month+'-01').toLocaleDateString(undefined,{month:'long',year:'numeric'}):tasks().filter(t=>!t.done).length+' open tasks'}
-  else{$('#title').textContent={home:'AXIS',brs:'Reading schedule',logs:'Logs',entries:'Journal entries',setup:'More',sessions:'Sessions',help:'How to use',family:'AXIS Family',welcome:'Welcome',notifs:'Notifications'}[S.tab];$('#sub').textContent={home:fmtDate(today(),{weekday:'long',month:'long',day:'numeric',year:'numeric'}),brs:'Bible Reading Schedule',entries:'Tap any entry to open it',logs:'Optional · only if tracking helps',setup:'',sessions:'Private · only you can see these',help:'Tap a topic to open it',family:'Individual lives. Shared purpose.',welcome:'Set up AXIS your way',notifs:'Assignments, reminders and family updates'}[S.tab]}
+  else{$('#title').textContent={home:'AXIS',brs:'Reading schedule',logs:'Logs',entries:'Journal entries',setup:'More',sessions:'Sessions',help:'How to use',family:'AXIS Family',welcome:'Welcome',notifs:'Notifications'}[S.tab];$('#sub').textContent={home:fmtDate(today(),{weekday:'long',month:'long',day:'numeric',year:'numeric'}),brs:'Bible Reading Schedule',entries:'Tap any entry to open it',logs:'Optional · only if tracking helps',setup:'',sessions:'Private · only you can see these',help:'Tap a topic to open it',family:'Individual lives. Shared purpose.',welcome:'Set up AXIS your way',notifs:'Reminders, schedule review and family updates'}[S.tab]}
   const wasOpen=[...document.querySelectorAll('details.more')].map(x=>x.open);
   if(S.tab!=='journal'){S.jopen=null;S.jnew=null}
   const HERO=heroFor();
@@ -5230,11 +5237,11 @@ function ntAgo(t){const m=Math.round((Date.now()-t)/60000);if(m<1)return 'Just n
 function ntRedraw(){if(S.tab==='notifs'||(S.tab==='family'&&S.fsec==='assign')){const busy=document.activeElement&&main.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);if(!busy){const y=scrollY;render();scrollTo(0,y)}}else ntBell()}
 async function ntLoad(force){if(!ntOn())return;if(NTLOAD)return NTLOAD;if(!force&&Date.now()-NT.at<45000)return;
   NTLOAD=(async()=>{try{const r=await axCall('notif_list');NT={items:r.items||[],unread:r.unread||0,at:Date.now()};NTERR='';ntSave();if(NTSUP!==true)ntSupSet(true)}
-    catch(e){const c=e&&(e.code||e.message)||'';if(/unknown_op/.test(c)||/unknown_op/.test(String(e&&e.message||''))){ntSupSet(false);if(S.tab==='notifs')S.tab='home';if(S.fsec==='assign')S.fsec='calendar';render()}else NTERR=axErrTxt(e)}finally{NTLOAD=null}ntRedraw()})();return NTLOAD}
+    catch(e){const c=e&&(e.code||e.message)||'';if(/unknown_op/.test(c)||/unknown_op/.test(String(e&&e.message||''))){ntSupSet(false);if(S.tab==='notifs')S.nset=false;if(S.fsec==='assign')S.fsec='calendar';render()}else NTERR=axErrTxt(e)}finally{NTLOAD=null}ntRedraw()})();return NTLOAD}
 function ntApply(r){if(r&&r.items){NT={items:r.items,unread:r.unread||0,at:Date.now()};ntSave()}ntRedraw()}
 // the bell in the header, with the unread count (hidden if this person turned in-app badges off)
 function ntBell(){let b=document.getElementById('axbell');if(!b){const nx=document.getElementById('next');if(!nx)return;nx.insertAdjacentHTML('afterend','<button class="ib axbell hide" id="axbell" aria-label="Notifications"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10a6 6 0 1 1 12 0c0 4.5 1.6 6.4 2.3 7.1.3.3.1.9-.4.9H4.1c-.5 0-.7-.6-.4-.9C4.4 16.4 6 14.5 6 10z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg><b class="axbadge"></b></button>');b=document.getElementById('axbell')}
-  const on=ntOn();b.classList.toggle('hide',!on);if(!on)return;const n=ntBadgeOn()?NT.unread||0:0,bd=b.querySelector('.axbadge');bd.textContent=n>99?'99+':n?String(n):'';bd.style.display=n?'':'none';
+  const on=!AXLOCKED;b.classList.toggle('hide',!on);if(!on)return;const n=ntBadgeOn()?((ntOn()?NT.unread||0:0)+quietUnread()):0,bd=b.querySelector('.axbadge');bd.textContent=n>99?'99+':n?String(n):'';bd.style.display=n?'':'none';
   b.setAttribute('aria-label',n?'Notifications, '+n+' unread':'Notifications');b.setAttribute('aria-current',S.tab==='notifs'?'page':'false')}
 const ntBadgeOn=()=>!(NTP&&NTP.inapp===false)&&ntUI().inapp!==false;
 // the service worker needs this device's session to collect notifications when a push arrives
@@ -5257,14 +5264,15 @@ function ntGo(ref){const k=ref.kind;S.nset=false;
   render();scrollTo(0,0);if(S.tab==='family'){try{famLoad(true)}catch(e){}}}
 
 // ---------- the notification center ----------
-function vNotifs(){if(!ntOn())return `<div class="card"><h2>Notifications</h2><p class="calnote">Sign in with your Google account in More › Account &amp; family to get family notifications.</p></div>`;
+function vNotifs(){if(S.nset&&ntOn())return ntSettingsHTML();return quietCenterHTML()+ (ntOn()?vFamilyNotifs():'');}
+function vFamilyNotifs(){
   ntLoad();if(S.nset)return ntSettingsHTML();
   const f=S.nf||'all',items=(NT.items||[]).filter(n=>f==='all'||(f==='unread'?!n.read:n.cat===f)),cats=[...new Set((NT.items||[]).map(n=>n.cat))];
   const row=n=>`<div class="ntrow${n.read?'':' unread'}"><span class="ntdot" aria-hidden="true"></span><button class="ntmain" data-ntopen="${esc(n.id)}"><b>${esc(n.title)}</b><span>${esc(n.body)}</span><small>${esc(ntAgo(n.created))} · ${esc(ntCatL(n.cat))}</small></button>
-    <span class="hhact">${n.read?'':`<button class="lnkg" data-ntread="${esc(n.id)}">Mark read</button>`}<button class="lnkg ntx" data-ntdis="${esc(n.id)}" aria-label="Dismiss: ${esc(n.title)}">✕</button></span></div>`;
+    <span class="hhact">${n.read?'':`<button class="lnkg" data-ntread="${esc(n.id)}">Mark read</button>`}<button class="lnkg ntx" ${n.read?'data-ntdis':'data-ntread'}="${esc(n.id)}" aria-label="${n.read?'Remove from history':'Dismiss'}: ${esc(n.title)}">✕</button></span></div>`;
   const fresh=items.filter(n=>!n.read),old=items.filter(n=>n.read);
-  return `${ntPushCardHTML()}<div class="card"><div class="chd"><h2>Notifications</h2><small>${NT.unread?NT.unread+' new':'All caught up'}</small></div>
-    <div class="chips"><button class="chip sm" data-ntall${NT.unread?'':' disabled'}>Mark all read</button><button class="chip sm" data-ntset>Settings</button>${(NT.items||[]).length?'<button class="chip sm" data-ntclear>Clear history</button>':''}</div>
+  return `${ntPushCardHTML()}<div class="card"><div class="chd"><h2>Family notifications</h2><small>${NT.unread?NT.unread+' new':'All caught up'}</small></div>
+    <div class="chips"><button class="chip sm" data-ntall${NT.unread?'':' disabled'}>Mark all read</button><button class="chip sm" data-ntset>Settings</button>${(NT.items||[]).length?'<button class="chip sm" data-ntclear>Clear family history</button>':''}</div>
     ${NTERR?`<p class="calnote">⚠ ${esc(NTERR)}</p>`:''}
     <div class="chips ntfil" role="group" aria-label="Show" style="margin-top:10px">${[['all','All'],['unread','Unread']].concat(NTCATS.filter(c=>cats.includes(c[0]))).map(([k,l])=>`<button class="chip sm" data-ntf="${k}" aria-pressed="${f===k}">${esc(l)}</button>`).join('')}</div></div>
     ${fresh.length?`<div class="card"><h3 class="nth">New</h3>${fresh.map(row).join('')}</div>`:''}
@@ -5359,8 +5367,8 @@ document.addEventListener('click',async e=>{const t=e.target.closest&&e.target.c
   try{
     if(t.id==='axbell'){S.tab='notifs';S.nset=false;render();scrollTo(0,0);ntLoad(true);return}
     if(D.ntopen){await ntOpen(D.ntopen);return}
-    if(D.ntread){const n=NT.items.find(x=>x.id===D.ntread);if(n&&!n.read){n.read=true;NT.unread=Math.max(0,NT.unread-1)}redraw();ntApply(await axCall('notif_read',{ids:[D.ntread]}));return}
-    if(D.ntdis){NT.items=NT.items.filter(x=>x.id!==D.ntdis);redraw();ntApply(await axCall('notif_dismiss',{ids:[D.ntdis]}));return}
+    if(D.ntread){const n=NT.items.find(x=>x.id===D.ntread);if(n&&!n.read){n.read=true;NT.unread=Math.max(0,NT.unread-1);ntSave()}redraw();ntApply(await axCall('notif_read',{ids:[D.ntread]}));return}
+    if(D.ntdis){NT.items=NT.items.filter(x=>x.id!==D.ntdis);ntSave();redraw();ntApply(await axCall('notif_dismiss',{ids:[D.ntdis]}));return}
     if(t.hasAttribute('data-ntall')){NT.items.forEach(n=>n.read=true);NT.unread=0;redraw();ntApply(await axCall('notif_read',{all:true}));return}
     if(t.hasAttribute('data-ntclear')){if(!arm('Tap again to clear all notifications'))return;NT={items:[],unread:0,at:Date.now()};redraw();ntApply(await axCall('notif_clear'));return}
     if(t.hasAttribute('data-ntset')){S.nset=true;NTMSG='';NTP=null;render();scrollTo(0,0);return}
@@ -5817,8 +5825,8 @@ function vPioneer(){const V=ppV(),ym=V.ym,doc=ppDoc(ym),P=ppS(),st=ppStats(ym,P)
     ${doc.appr?`<p class="calnote">Approved${doc.apprAt?' '+esc(new Date(doc.apprAt).toLocaleDateString(undefined,{month:'short',day:'numeric'})):''}. Regenerating replaces only open future sessions; completed, confirmed and edited sessions stay.</p>`:''}
     ${PPSYNC.msg?`<p class="calnote">${esc(PPSYNC.msg)}</p>`:''}${PPSH.msg&&P.feat.share?`<p class="calnote">${esc(PPSH.msg)}</p>`:''}
     ${src?`<p class="calnote">Duty days from ${src==='calendar'?'your A-Shift calendar':'your AXIS shift calendar'}${doc.cx.at>1e12?' · checked '+esc(new Date(doc.cx.at).toLocaleDateString(undefined,{month:'short',day:'numeric'})):''}.</p>`:has?'<p class="calnote">No A-Shift days were found for this month. If you’re on duty, connect your calendar or set your shift calendar first.</p>':''}</div>
-  ${(doc.conf||[]).length||(doc.note||[]).length?`<div class="card ppconf"><h3 class="vh3" style="margin-top:0">Things to look at</h3>${(doc.conf||[]).map(c=>`<p class="ppwarn">${esc(c.t)}${c.d?` <button class="lnkg" data-ppday="${c.d}">Open day</button>`:''}</p>`).join('')}${(doc.note||[]).map(t=>`<p class="calnote">${esc(t)}</p>`).join('')}
-    ${(doc.alt||[]).length?`<p class="lbl" style="margin-top:8px">Options</p>${doc.alt.map(a=>`<div class="ppalt"><span>${esc(a.t)}</span><button class="btn sm" data-ppvar="${ym}:${a.v}">Use this</button></div>`).join('')}`:''}</div>`:''}
+  ${quietPlannerSummary(ym)}
+  ${ym>=cur&&(doc.alt||[]).length&&st.proj<st.min?`<details class="quiet-options"><summary>Plan options</summary><div class="card">${doc.alt.map(a=>`<div class="ppalt"><span>${esc(a.t)}</span><button class="btn sm" data-ppvar="${ym}:${a.v}">Use this</button></div>`).join('')}</div></details>`:''}
   ${sug.length?`<div class="card"><h3 class="vh3" style="margin-top:0">Open times that fit</h3><p class="calnote" style="margin-top:0">${esc(PPSTATUS.adjust[1])} Nothing changes unless you add it.</p>${sug.map(s=>`<div class="ppalt"><span><b>${esc(fmtDate(s.d,{weekday:'short',month:'short',day:'numeric'}))} · ${esc(ppFmtT(s.t))}</b> ${esc(PPKIND[s.k])} · ${ppH(s.m/60)}${s.k==='smpw'?' · tentative':''}</span><button class="btn sm" data-ppsug="${ym}|${s.d}|${s.t}|${s.m}|${s.k}|${s.cat}">Add</button></div>`).join('')}</div>`:''}
   <div class="card"><div class="seg3" role="tablist"><button role="tab" aria-selected="${V.view!=='week'}" data-ppview="month">Month</button><button role="tab" aria-selected="${V.view==='week'}" data-ppview="week">Week</button></div>
     ${V.view==='week'?ppWeekList(ym,doc):ppMonthGrid(ym,doc)}
@@ -5871,12 +5879,12 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   if(D.ppview){V.view=D.ppview;re();return}
   if(D.ppwk){V.wk=addDays(V.wk||weekStart(ppYM(today())===V.ym?today():V.ym+'-01'),Number(D.ppwk));V.ym=ppYM(addDays(V.wk,3));re();return}
   if(D.ppday!=null){V.day=D.ppday||null;if(V.day&&ppYM(V.day)!==V.ym)V.ym=ppYM(V.day);S.ppedit=null;re();if(V.day)setTimeout(()=>{const p=document.querySelector('.ppday');p&&p.scrollIntoView({block:'nearest',behavior:'smooth'})},50);return}
-  if(D.ppgen){b.disabled=true;b.textContent='Planning…';ppGenerate(D.ppgen).then(()=>re());return}
+  if(D.ppgen){const before=quietKeys();b.disabled=true;b.textContent='Planning…';ppGenerate(D.ppgen).then(()=>{re();quietPlanToast(before)});return}
   if(D.ppgen4){b.disabled=true;b.textContent='Planning 4 months…';(async()=>{for(const m of D.ppgen4.split(','))await ppGenerate(m);V.ym=D.ppgen4.split(',')[0];re();capToast('Four months proposed. Review each month, then approve it.',null)})();return}
   if(D.ppappr){ppApprove(D.ppappr);capToast('Plan approved. Adding it to Google Calendar…',null);re();return}
   if('ppsync' in D){ppCalSync().then(re);re();return}
   if(D.ppics){ppIcsDownload(D.ppics);return}
-  if(D.ppvar){const [m,v]=D.ppvar.split(':');ppGenerate(m,{variant:v}).then(re);return}
+  if(D.ppvar){const before=quietKeys(),[m,v]=D.ppvar.split(':');ppGenerate(m,{variant:v}).then(()=>{re();quietPlanToast(before)});return}
   if(D.ppsug){const [m,d,t,mm,k,cat]=D.ppsug.split('|');const doc=ppDoc(m);ppNewSess(m,{k,d,t,m:Number(mm),cat,st:k==='smpw'?'tentative':(doc.appr?'planned':'proposed'),src:'user'});capToast('Added to '+fmtDate(d,{weekday:'short',month:'short',day:'numeric'})+'.',null);re();return}
   if(D.ppset){const [id,st]=D.ppset.split(':');ppSetStatus(id,st);re();return}
   if(D.ppedit){S.ppedit=S.ppedit===D.ppedit?null:D.ppedit;re();return}
@@ -5978,6 +5986,111 @@ function ppUndoCap(c){const f=ppFind(c.id);if(!f)return;if(c.mode==='new'){if(f.
 window.AXPP=Object.freeze({ppT,ppSStart,ppSEnd,ppDim,ppDays,ppSY,ppSYMonths,ppPlan,ppDefaults,ppIsMin,ppOv,ppActual,ppStats,ppYear,ppDoc,ppFind,ppKey,ppS,ppSave,ppGenerate,ppApprove,
   ppCalSync,ppShareSync,ppMove,ppSetStatus,ppReminders,ppDetect,ppSuggest,ppIcs,parse,addDays,weekStart,today:()=>today(),capDest:()=>CAPDEST,sync:()=>PPSYNC,share:()=>PPSH});
 // ================= /AXIS Pioneer Planner =================
+
+// Quiet in-app notifications. Only identifiers and dismissal timestamps are stored here;
+// planner records and reminder text stay in their existing data stores.
+const QUIET_KEY='axis-quiet-v1', QUIET_DAY=86400000;
+let quietMemory={};
+function quietState(){
+  const key=nsk(QUIET_KEY);
+  try{const v=JSON.parse(localStorage.getItem(key)||'null');if(v&&typeof v==='object')return quietMemory[key]=v}catch(e){}
+  return quietMemory[key]||(quietMemory[key]={dismissed:{},reminders:{}});
+}
+function quietSave(v){const key=nsk(QUIET_KEY);quietMemory[key]=v;try{localStorage.setItem(key,JSON.stringify(v))}catch(e){}}
+function quietPrune(v){
+  const ym=ppYM(today()),now=Date.now();
+  v.dismissed=v.dismissed||{};v.reminders=v.reminders||{};
+  for(const k of Object.keys(v.dismissed))if(k.slice(0,7)<ym)delete v.dismissed[k];
+  for(const [k,r] of Object.entries(v.reminders))if(!r||r.at<now-7*QUIET_DAY)delete v.reminders[k];
+  return v;
+}
+function quietPlannerItems(only){
+  if(AXLOCKED||!ppOn())return [];
+  const td=today(),cur=ppYM(td),P=ppS(),map=new Map();
+  for(const key of Object.keys(cache).sort()){
+    if(!/^pp-\d{4}-\d{2}$/.test(key))continue;
+    const ym=key.slice(3),doc=cache[key];if(ym<cur||(only&&ym!==only)||!doc)continue;
+    const st=ppStats(ym,P);
+    const add=(kind,t,d='')=>{
+      if(!t||d&&d<td)return;
+      const id=ym+'|'+kind+'|'+d+'|'+capHash(String(t).trim());
+      map.set(id,{id,ym,kind,t:String(t),d});
+    };
+    for(const c of doc.conf||[]){
+      if(!c)continue;
+      if(c.k==='trade'&&((P.fix||{})[c.d]||!c.d))continue;
+      if(c.k==='hours'&&st.proj>=st.min)continue;
+      if(c.k==='job'&&(P.feat.job===false||st.jobDone+st.jobPlan>=st.jobMin))continue;
+      add(c.k||'warning',c.t,c.d||'');
+    }
+    for(const t of doc.note||[]){
+      if(typeof t!=='string')continue;
+      if(t.startsWith('This plan reaches ')&&st.proj>=st.plan)continue;
+      if(t.startsWith('Only ')&&t.includes('SMPW blocks')){
+        if(P.feat.smpw===false||(doc.s||[]).filter(s=>s.k==='smpw'&&ppLive(s)).length>=st.smpwT)continue;
+      }
+      if(t.startsWith('Week of ')){
+        const w=ppDays(ym).map(weekStart).find(d=>t.startsWith('Week of '+fmtDate(d,{month:'short',day:'numeric'})+':'));
+        if(w&&(addDays(w,6)<td||(doc.s||[]).some(s=>s.k==='recovery'&&ppLive(s)&&s.d>=w&&s.d<=addDays(w,6))))continue;
+      }
+      add('note',t);
+    }
+  }
+  return [...map.values()];
+}
+function quietReminders(){
+  if(AXLOCKED)return [];
+  const v=quietPrune(quietState());
+  return Object.entries(v.reminders).map(([id,r])=>({...r,id})).sort((a,b)=>b.at-a.at);
+}
+function quietRecordReminders(due){
+  const v=quietPrune(quietState()),fresh=[];
+  for(const r of due){
+    const id=String(r.id)+'|'+r.at;
+    if(Object.prototype.hasOwnProperty.call(v.reminders,id))continue;
+    v.reminders[id]={source:String(r.id),at:r.at,dismissed:false};fresh.push(r);
+  }
+  quietSave(v);return fresh;
+}
+function quietUnread(){
+  const v=quietPrune(quietState());
+  return quietPlannerItems().filter(n=>!v.dismissed[n.id]).length+quietReminders().filter(n=>!n.dismissed).length;
+}
+function quietKeys(){return new Set(quietPlannerItems().map(n=>n.id))}
+function quietPlanToast(before){
+  const v=quietState(),n=quietPlannerItems().filter(x=>!before.has(x.id)&&!(v.dismissed||{})[x.id]).length;
+  if(n)capToast('Plan updated · '+n+' new review item'+(n===1?'':'s')+' in notifications',null);
+}
+function quietPlannerSummary(ym){
+  const v=quietPrune(quietState()),n=quietPlannerItems(ym).filter(x=>!v.dismissed[x.id]).length;
+  return n?`<div class="card quiet-summary"><button class="lnkg quiet-review" data-quiet-review><b>Schedule review</b> · ${n} item${n===1?'':'s'}</button><button class="lnkg quiet-x" data-quiet-month="${ym}" aria-label="Dismiss all schedule alerts for this month">✕</button></div>`:'';
+}
+function quietCenterHTML(){
+  const v=quietPrune(quietState()),items=quietPlannerItems(),rs=quietReminders(),active=items.filter(x=>!v.dismissed[x.id]),old=items.filter(x=>v.dismissed[x.id]);
+  const pending=rs.filter(x=>!x.dismissed),past=rs.filter(x=>x.dismissed);
+  const row=(n,dismissed)=>`<div class="quiet-row"><div class="quiet-body"><b>${esc(ppMonthName(n.ym))} · Pioneer Planner</b><p>${esc(n.t)}</p><button class="lnkg" data-quiet-open="${esc(n.ym)}" data-quiet-day="${esc(n.d)}">${n.d?'Open day':'Open plan'}</button></div>${dismissed?'':`<button class="lnkg quiet-x" data-quiet-dismiss="${esc(n.id)}" aria-label="Dismiss schedule alert">✕</button>`}</div>`;
+  const reminder=(n,dismissed)=>{const t=findTask(n.source);return `<div class="quiet-row"><div class="quiet-body"><b>${esc(t?t.t:n.source.startsWith('pp')?'Pioneer Planner reminder':'Scheduled reminder')}</b><p class="calnote">${esc(new Date(n.at).toLocaleString())}</p>${t?`<button class="lnkg" data-quiet-task="${esc(n.source)}">Open task</button>`:''}</div>${dismissed?'':`<button class="lnkg quiet-x" data-quiet-reminder="${esc(n.id)}" aria-label="Dismiss reminder">✕</button>`}</div>`};
+  return `<div class="card quiet-center"><div class="chd"><h2>Personal notifications</h2><small>${active.length+pending.length||'All caught up'}</small></div>
+    <div class="chips"><button class="chip sm" data-quiet-all${active.length+pending.length+(ntOn()?NT.unread||0:0)?'':' disabled'}>Dismiss all notifications</button></div>
+    ${active.map(n=>row(n,false)).join('')}${pending.map(n=>reminder(n,false)).join('')}
+    ${!active.length&&!pending.length?'<p class="calnote">No new personal notifications.</p>':''}
+    ${old.length+past.length?`<details class="quiet-history"><summary>Dismissed (${old.length+past.length})</summary>${old.map(n=>row(n,true)).join('')}${past.map(n=>reminder(n,true)).join('')}</details>`:''}</div>`;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('[data-quiet-review],[data-quiet-month],[data-quiet-dismiss],[data-quiet-reminder],[data-quiet-all],[data-quiet-open],[data-quiet-task]');
+  if(!b||!main.contains(b)||AXLOCKED)return;e.preventDefault();const D=b.dataset,y=scrollY;
+  if('quietReview' in D){S.tab='notifs';S.nset=false;render();scrollTo(0,0);return}
+  if(D.quietOpen){S.tab='spiritual';S.ppv=true;const V=ppV();V.ym=D.quietOpen;V.day=D.quietDay||null;V.wk=null;S.ppedit=null;render();scrollTo(0,0);if(V.day)setTimeout(()=>document.querySelector('.ppday')?.scrollIntoView({block:'nearest'}),50);return}
+  if(D.quietTask){S.tab='today';S.seg='tasks';S.tkopen=D.quietTask;render();scrollTo(0,0);return}
+  const v=quietPrune(quietState()),now=Date.now();
+  if(D.quietDismiss)v.dismissed[D.quietDismiss]=now;
+  if(D.quietReminder&&v.reminders[D.quietReminder])v.reminders[D.quietReminder].dismissed=true;
+  if(D.quietMonth||'quietAll' in D){quietPlannerItems(D.quietMonth).forEach(n=>v.dismissed[n.id]=now);if('quietAll' in D)Object.values(v.reminders).forEach(r=>r.dismissed=true)}
+  quietSave(v);
+  // Dismiss all also moves unread family notifications into Earlier. It never deletes them.
+  if('quietAll' in D&&ntOn()&&NT.unread){NT.items.forEach(n=>n.read=true);NT.unread=0;ntSave();axCall('notif_read',{all:true}).then(ntApply).catch(err=>{NTERR=axErrTxt(err);ntLoad(true);ntRedraw()})}
+  render();scrollTo(0,y);
+},true);
 
 async function start(){
   render();
