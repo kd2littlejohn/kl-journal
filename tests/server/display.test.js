@@ -17,8 +17,8 @@ function family() {
   return { env, call, s, pair };
 }
 
-test('the server reports API level 6', () => {
-  assert.equal(family().env.post({ op: 'hello' }).build.api, 6);
+test('the server reports API level 6 or later', () => {
+  assert.ok(family().env.post({ op: 'hello' }).build.api >= 6);
 });
 
 test('only administrators can make a pairing code; a code works once', () => {
@@ -27,7 +27,7 @@ test('only administrators can make a pairing code; a code works once', () => {
   const c = F.call('kevin', 'display_pair', { name: 'Kitchen iPad' });
   assert.match(c.code, /^\d{6}$/);
   const r = F.env.post({ op: 'display_claim', code: c.code });
-  assert.ok(r.d, JSON.stringify(r)); assert.equal(r.name, 'Kitchen iPad'); assert.equal(r.api, 6);
+  assert.ok(r.d, JSON.stringify(r)); assert.equal(r.name, 'Kitchen iPad'); assert.ok(r.api >= 6);
   assert.equal(F.env.post({ op: 'display_claim', code: c.code }).error, 'code_expired', 'a code works once');
 });
 

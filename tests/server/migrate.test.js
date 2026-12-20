@@ -24,10 +24,10 @@ test('first request after deploy migrates an existing store to the latest schema
   assert.ok(env.triggers.some(t => t.getHandlerFunction() === 'pushTick'), 'timer installed');
   const backups = env.files.filter(f => /^AXIS backup /.test(f.name));
   assert.equal(backups.length, 2, 'store copy + old device list saved before moving devices'); assert.ok(backups.some(f => /push devices\.json$/.test(f.name) && /web\.push\.apple/.test(f.content)));
-  const log = JSON.parse(env.props.MIGRATIONS_LOG); assert.deepEqual(log.map(x => x.id), [1, 2, 3, 4, 5]); assert.ok(log.every(x => x.ok));
+  const log = JSON.parse(env.props.MIGRATIONS_LOG); assert.deepEqual(log.map(x => x.id), [1, 2, 3, 4, 5, 6]); assert.ok(log.every(x => x.ok));
   // idempotent: more requests, nothing runs again, nothing duplicated
   hello(env); env.ctx.pushTick(); hello(env);
-  assert.equal(JSON.parse(env.props.MIGRATIONS_LOG).length, 5); assert.equal(env.rows('pdevices').length, 1);
+  assert.equal(JSON.parse(env.props.MIGRATIONS_LOG).length, 6); assert.equal(env.rows('pdevices').length, 1);
   assert.equal(env.triggers.filter(t => t.getHandlerFunction() === 'pushTick').length, 1);
   assert.equal(env.files.filter(f => /^AXIS backup /.test(f.name)).length, 2);
 });
@@ -68,7 +68,7 @@ test('a second request waits for a migration in progress instead of running it t
   const env = production();
   let locked = true; env.ctx.LockService.getScriptLock = () => ({ tryLock: () => !locked, waitLock: () => {}, releaseLock: () => {} });
   const r = env.ctx.axMigrate_(); assert.equal(r.busy, true); assert.equal(env.props.SCHEMA_VERSION, undefined);
-  locked = false; assert.deepEqual(plain(env.ctx.axMigrate_().ran), [1, 2, 3, 4, 5]);
+  locked = false; assert.deepEqual(plain(env.ctx.axMigrate_().ran), [1, 2, 3, 4, 5, 6]);
 });
 
 test('a brand-new install sets itself up without a setup function', () => {

@@ -657,6 +657,7 @@ function save(key){
   dirty.add(key);setStatus('Saving…');
   clearTimeout(saveTimers[key]);
   saveTimers[key]=setTimeout(()=>flush(key),700);
+  if(/^pp-\d{4}-\d{2}$/.test(key))try{ppwSchedule()}catch(_){}
 }
 // leaving the app: write pending changes now instead of waiting for the short save delay
 function flushAll(){try{[...dirty].forEach(k=>{clearTimeout(saveTimers[k]);flush(k)})}catch(e){}}
@@ -3231,7 +3232,7 @@ function bridgeMCP(){const mem=new Map();return {
 let DQ=new Set(),dTimer=null,DSYNC={at:0,state:'',err:''};
 // the owner's existing plain Drive copy keeps running where it was already set up; it never starts on its own
 const driveOn=()=>bridgeOwner()&&!!BRIDGE&&BRIDGE.drive!==false;
-function driveQueue(k){if(!driveOn())return;DQ.add(k);clearTimeout(dTimer);dTimer=setTimeout(drivePush,2500)}
+function driveQueue(k){if(k==='pp-widget-connection'||!driveOn())return;DQ.add(k);clearTimeout(dTimer);dTimer=setTimeout(drivePush,2500)}
 // Item-level merge so the same page edited on two devices keeps both sets of changes.
 const tomb=(doc,id)=>{if(!doc||!id)return;doc._gone=doc._gone||{};doc._gone[id]=Date.now()};
 const ikey=x=>x&&(x.id||('t:'+(x.t||'')));
@@ -3892,7 +3893,7 @@ $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet'||e.target.id==
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&EVDLG)closeSheet()});
 
 // ---------- backup ----------
-function backupJSON(){const o={};Object.keys(cache).forEach(k=>{o[k]=cache[k]});return JSON.stringify({app:'anchors-journal',v:1,exported:new Date().toISOString(),data:o},null,1)}
+function backupJSON(){const o={};Object.keys(cache).filter(k=>k!=='pp-widget-connection').forEach(k=>{o[k]=cache[k]});return JSON.stringify({app:'anchors-journal',v:1,exported:new Date().toISOString(),data:o},null,1)}
 async function exportData(){
   const name='axis-backup-'+today()+'.json',o=JSON.parse(backupJSON());try{o.images=await vcBackupImages()}catch(e){}const data=JSON.stringify(o);
   try{const dl=window.claude?await claude.use('downloads'):null;if(dl){await dl.save({filename:name,data});return}}catch(e){if(e&&e.code)return}
@@ -4151,7 +4152,7 @@ async function axPull(){if(!axOn())return;const pk=nsk('axis-pull'),first=!local
       if(!r.more)break}
     localStorage.setItem(pk,String(since));AXPULLED=true;AXSYNC.pending=AXQ.size;if(AXQ.size){clearTimeout(AXT);AXT=setTimeout(axPush,300)}if(AXSYNC.st!=='error')AXSYNC.st='ok';AXSYNC.at=Date.now();
     if(changed){lsSave();const busy=document.activeElement&&main.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);if(!busy){const y=scrollY;render();scrollTo(0,y)}}}
-  catch(e){if(AXSYNC.st!=='expired'){AXSYNC.st='error';AXSYNC.err=axErrTxt(e)}}axPaintStatus();return n}
+  catch(e){if(AXSYNC.st!=='expired'){AXSYNC.st='error';AXSYNC.err=axErrTxt(e)}}axPaintStatus();if(AXSYNC.st==='ok')try{ppwSchedule()}catch(_){}return n}
 function axExpired(){if(AXSYNC.st==='expired')return;AXSYNC.st='expired';AXLOCKVIEW={v:'in',hint:AXACCT&&AXACCT.email,msg:'Your session ended. Sign in to keep syncing. Your data is safe on this device.',busy:false};axLock()}
 function axPaintStatus(){const el=document.getElementById('axsync');if(el)el.innerHTML=axSyncTxt()}
 function axSyncTxt(){const s=AXSYNC;if(s.st==='error')return '⚠ '+esc(s.err||'Sync problem')+(s.pending?' · '+s.pending+' waiting':'');if(s.st==='ok')return '🔒 Encrypted &amp; synced'+(s.at?' '+new Date(s.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'')+(s.pending?' · '+s.pending+' waiting':'');return 'Connecting…'}
@@ -5626,6 +5627,84 @@ async function ppGenerate(ym,opt){opt=opt||{};const doc=ppDoc(ym),td=today();let
   cache[ppKey(ym)]=doc;ppSaveDoc(ym);return r}
 function ppApprove(ym){const doc=ppDoc(ym);doc.appr=true;doc.apprAt=Date.now();doc.s.forEach(s=>{if(s.st==='proposed')s.st=s.k==='smpw'?'tentative':'planned'});ppSaveDoc(ym);ppCalSyncSoon();ppShareSoon()}
 
+// ---------- private iPhone widget companion ----------
+// AXIS remains the source of truth. Only a separate AES-GCM key is paired.
+// The app must be open/unlocked to reconcile the opaque mailbox with private planner documents.
+let PPW_BUSY=false,PPW_TIMER=null,PPW_MSG='',PPW_REVIEW=[];
+const ppwConfig=()=>cache['pp-widget-connection']?.cfg||null;
+const ppwNewId=()=> 'w_'+b64u(axRand(16));
+async function ppwKey(c){return crypto.subtle.importKey('raw',ub64u(c.key),'AES-GCM',false,['encrypt','decrypt'])}
+async function ppwSeal(c,v,context){const key=await ppwKey(c),iv=axRand(12),ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:ub(c.id+':'+context)},key,ub(JSON.stringify(v)));const a=new Uint8Array(12+ct.byteLength);a.set(iv);a.set(new Uint8Array(ct),12);return 'v1.'+b64u(a)}
+async function ppwOpen(c,v,context){if(!/^v1\.[A-Za-z0-9_-]+$/.test(v))throw new Error('bad_cipher');const a=ub64u(v.slice(3));return JSON.parse(bu(await crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(0,12),additionalData:ub(c.id+':'+context)},await ppwKey(c),a.slice(12))))}
+function ppwSnapshot(){
+  const p=ppS(),td=today(),days={};
+  const start=addDays(td,-400);
+  Object.keys(cache).filter(k=>/^pp-\d{4}-\d{2}$/.test(k)).forEach(k=>{
+    const groups={};(cache[k].s||[]).filter(s=>s.d>=start&&s.d<=td).forEach(s=>(groups[s.d]=groups[s.d]||[]).push(s));
+    Object.entries(groups).forEach(([d,list])=>{days[d]=Math.round(ppActual(list)*60)})
+  });
+  const y=ppYear(td,p);
+  return {v:1,days,monthGoal:Math.round((Number(p.minMonth)||50)*60),weekGoal:900,yearGoal:Math.round(y.goal*60),yearMinutes:Math.round(y.ytd*60),at:Date.now()};
+}
+function ppwValid(x){return x&&x.v===1&&typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&ymd(parse(x.date))===x.date&&x.date<=today()&&x.date>=addDays(today(),-400)&&Number.isInteger(x.minutes)&&x.minutes>0&&x.minutes<=1440&&['h2h','letter','smpw','other'].includes(x.cat)}
+function ppwImport(c,item,x,force){
+  const id='ppw-'+item.id,found=ppFind(id);if(found)return {ok:true};
+  if(!ppwValid(x))return {error:'Invalid entry'};
+  const ym=ppYM(x.date),doc=ppDoc(ym),same=(doc.s||[]).filter(s=>s.d===x.date&&ppIsMin(s)&&['done','partial'].includes(s.st));
+  if(same.length&&!force)return {review:true};
+  if(ppActual(same)*60+x.minutes>1440)return {error:'Daily total exceeds 24 hours'};
+  const s={id,k:'log',d:x.date,t:'',timed:false,m:x.minutes,a:x.minutes/60,st:'done',cat:x.cat,src:'widget',ed:true,widgetSource:['nwp','legacy'].includes(x.source)?x.source:'widget'};
+  doc.s.push(s);ppSaveDoc(ym);clearTimeout(saveTimers[ppKey(ym)]);flush(ppKey(ym));return {ok:true};
+}
+function ppwSchedule(){if(!ppOn()||!ppwConfig()||!axOn()||!AXPULLED)return;clearTimeout(PPW_TIMER);PPW_TIMER=setTimeout(()=>ppwSync().catch(()=>{}),1200)}
+async function ppwSync(forceId='',discardId=''){
+  const c=ppwConfig();if(!c||PPW_BUSY||!axOn()||!AXPULLED)return;
+  PPW_BUSY=true;PPW_REVIEW=[];try{
+    const r=await axCall('ppw_exchange',{id:c.id}),acks=[];
+    for(const item of r.items||[]){
+      try{
+        const x=await ppwOpen(c,item.data,item.id);
+        if(discardId===item.id){acks.push(item.id);continue}
+        const a=ppwImport(c,item,x,forceId===item.id);
+        if(a.ok)acks.push(item.id);else PPW_REVIEW.push({id:item.id,date:x.date,minutes:x.minutes,cat:x.cat,error:a.error||''});
+      }catch(_){PPW_REVIEW.push({id:item.id,error:'Unable to decrypt entry'})}
+    }
+    flushAll();await axPush();if(AXSYNC.st!=='ok'||AXQ.size)throw new Error('Planner not synced yet; entries remain in inbox');
+    const snapshot=await ppwSeal(c,ppwSnapshot(),'snapshot');
+    await axCall('ppw_exchange',{id:c.id,snapshot,acks});
+    PPW_MSG=PPW_REVIEW.length?'Review possible duplicate entries below.':'Widget synced '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+  }catch(e){PPW_MSG='Widget sync waiting: '+String(e.message||e.code||e).slice(0,130)}
+  finally{PPW_BUSY=false;const el=document.getElementById('ppw-status');if(el)el.textContent=PPW_MSG;const rev=document.getElementById('ppw-review');if(rev)rev.innerHTML=ppwReviewHTML()}
+}
+function ppwReviewHTML(){return PPW_REVIEW.map(x=>'<div class="ppalt"><span>'+esc(x.error||((x.date||'')+' · '+ppH(x.minutes/60)+' · '+(PPCATN[x.cat]||'Ministry')))+'</span><span>'+(!x.error?'<button class="btn sm" data-ppwaccept="'+esc(x.id)+'">Add anyway</button>':'')+'<button class="btn sm" data-ppwdiscard="'+esc(x.id)+'">Already recorded / discard</button></span></div>').join('')}
+function ppwHTML(){if(!(AXME&&AXME.owner&&axOn()))return '';
+  const c=ppwConfig();
+  return '<div class="card"><h3 class="vh3">iPhone widget</h3><p class="calnote">Encrypted ministry-only sync. Open AXIS to import widget entries; hours recorded when AXIS is closed stay queued. No journal access.</p><div class="chips"><button class="btn sm" data-ppwsetup>'+ (c?'Copy setup again':'Pair widget')+'</button>'+(c?'<button class="btn sm" data-ppwsync>Sync now</button><button class="btn sm" data-ppwrevoke>Unpair</button>':'')+'</div><p class="calnote" id="ppw-status">'+esc(PPW_MSG)+'</p><div id="ppw-review">'+ppwReviewHTML()+'</div></div>';
+}
+async function ppwPair(){
+  if(!axOn()||!AXPULLED||!(AXME&&AXME.owner))throw new Error('Sign in and unlock AXIS first');
+  let c=ppwConfig();
+  if(!c){c={id:ppwNewId(),token:'t_'+b64u(axRand(32)),key:b64u(axRand(32))};cache['pp-widget-connection']={cfg:c};save('pp-widget-connection');clearTimeout(saveTimers['pp-widget-connection']);flush('pp-widget-connection');await axPush();if(AXSYNC.st!=='ok'||AXQ.size)throw new Error('Save pending; retry pairing')}
+  const hash='h_'+b64u(await crypto.subtle.digest('SHA-256',ub(c.token)));
+  await axCall('ppw_setup',{id:c.id,hash});
+  const setup=JSON.stringify({v:1,url:axCfg().url,...c});
+  try{await navigator.clipboard.writeText(setup);PPW_MSG='Setup copied. Paste it into Scriptable. Clear your clipboard afterward.'}
+  catch(_){window.prompt('Copy this private widget setup into Scriptable:',setup);PPW_MSG='Setup ready. Keep it private.'}
+  await ppwSync();PPW_MSG='Widget setup ready. Keep it private; sync entries here.';
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest&&e.target.closest('[data-ppwsetup],[data-ppwsync],[data-ppwrevoke],[data-ppwaccept],[data-ppwdiscard]');if(!b)return;
+  e.preventDefault();b.disabled=true;
+  try{
+    if('ppwsetup' in b.dataset)await ppwPair();
+    else if('ppwsync' in b.dataset)await ppwSync();
+    else if(b.dataset.ppwaccept)await ppwSync(b.dataset.ppwaccept);
+    else if(b.dataset.ppwdiscard){if(confirm('Discard this unimported widget entry?'))await ppwSync('',b.dataset.ppwdiscard)}
+    else if('ppwrevoke' in b.dataset&&confirm('Unpair this widget? Sync any pending entries first.')){await axCall('ppw_revoke',{});del('pp-widget-connection');await axPush();PPW_MSG='Widget unpaired.';PPW_REVIEW=[]}
+  }catch(err){PPW_MSG=String(err.message||err.code||err)}
+  finally{const y=scrollY;render();scrollTo(0,y)}
+},true);
+
 // ---------- numbers ----------
 // Actual hours count each minute once: timed entries on the same day are merged, so overlaps never double-count.
 function ppActual(list){const byDay={};let untimed=0;
@@ -5827,6 +5906,7 @@ function vPioneer(){const V=ppV(),ym=V.ym,doc=ppDoc(ym),P=ppS(),st=ppStats(ym,P)
   <div class="chips"><button class="btn sm" data-ppday="${ym===cur?td:ym+'-01'}">＋ Log ministry</button></div>
   <details class="more"><summary>Service year ${esc(Y.label)}</summary><div class="card"><div class="ppyr">${Y.rows.map(r=>`<div class="${r.ym===cur?'cur':''}"><span>${esc(parse(r.ym+'-01').toLocaleDateString(undefined,{month:'short'}))}</span><b>${r.ym<=cur?ppH(r.act):'—'}</b>${r.ym>=cur?`<small>${ppH(r.proj)} proj.</small>`:''}</div>`).join('')}</div>
     <p class="calnote">${ppH(Y.ytd)} so far. ${Y.ytd>=Y.goal?'Service-year goal reached.':'About '+ppH(Math.round(Y.perMonth*4)/4)+' a month from here reaches '+ppH(Y.goal)+'.'} Every hour you give matters.</p></div></details>
+  ${ppwHTML()}
   <details class="more"${V.set?' open':''} data-ppsettog><summary>Planner settings</summary>${ppSettingsHTML()}</details>`}
 function ppSpCard(){if(!axModOn('spiritual'))return '';
   if(!ppOn())return wsOwnerDefaults()||ppS().v?`<button class="purow" data-ppon><span class="famt"><b>Pioneer Planner</b><small>Plan ministry hours around work, family and rest</small></span></button>`:'';
