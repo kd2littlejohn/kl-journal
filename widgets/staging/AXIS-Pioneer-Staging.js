@@ -40,7 +40,7 @@ async function request(op,args={}){
   r.body=JSON.stringify({op,id:cfg.id,token:cfg.token,...args});
   const j=await r.loadJSON();if(!j||j.error)throw Error(j&&j.error||"Invalid server response");return j;
 }
-async function sync(){
+async function sync(quiet=false){
   if(!cfg)return;
   try{
     // Only encrypted commands and the encrypted aggregate are saved locally.
@@ -50,7 +50,7 @@ async function sync(){
     const pending=new Set(r.pending||[]);
     state.queue=state.queue.filter(q=>!q.sent||pending.has(q.id));save();
     msg=state.queue.length?state.queue.length+" awaiting AXIS":"AXIS connected";
-  }catch(e){msg="Offline / sync waiting";if(!config.runsInWidget)await notice("Sync waiting",String(e.message||e)+"\nYour queued records are safe.")}
+  }catch(e){msg="Offline / sync waiting";if(!quiet&&!config.runsInWidget)await notice("Sync waiting",String(e.message||e)+"\nYour queued records are safe.")}
 }
 async function enqueue(date,minutes,cat,source="widget",legacyIndex=null){
   if(!cfg)throw Error("Pair first");
@@ -81,6 +81,18 @@ async function migrate(){
   for(const {x,i} of valid)await enqueue(x.date,x.minutes,cats[x.category],"legacy",i);
   await sync();
 }
+// Native Shortcuts gathers input; this headless path never presents Scriptable UI.
+async function quickRecord(input){
+  if(!validateConfig(cfg))throw Error("Pair the widget in Scriptable first.");
+  const parts=typeof input==="string"?input.split("|").map(x=>x.trim()):[];
+  if(parts.length!==4||parts[0]!=="AXIS")throw Error("Shortcut input must contain hours, minutes and category.");
+  const [,hv,mv,category]=parts,hours=Number(hv),minutes=Number(mv),m=hours*60+minutes;
+  if(!/^\d+$/.test(hv)||!/^\d+$/.test(mv)||hours>24||minutes>59||m<1||m>1440)throw Error("Enter 0–24 hours and 0–59 minutes, with a total of 1–1440 minutes.");
+  if(!Object.prototype.hasOwnProperty.call(cats,category))throw Error("Choose a valid ministry category.");
+  await enqueue(td,m,cats[category],"widget");
+  await sync(true);
+  return "Saved "+hours+"h "+minutes+"m. "+(msg==="Offline / sync waiting"?"Queued for retry.":"Open AXIS to reconcile your time.");
+}
 async function menu(){
   const a=new Alert();a.title="AXIS Pioneer Staging";a.message=cfg?msg:"Pair with AXIS to begin.";
   a.addAction("Record ministry time");a.addAction("Import NW Publisher time");a.addAction("Import previous widget log");a.addAction("Pair / reconnect");a.addAction("Sync now");a.addAction("Preview widget");a.addCancelAction("Cancel");
@@ -88,7 +100,7 @@ async function menu(){
 }
 async function widget(){
   const w=new ListWidget();w.backgroundColor=new Color("#292523");if(config.runsInWidget){try{w.backgroundStyle="transparent"}catch(e){}}
-  w.url="scriptable:///run/"+encodeURIComponent(Script.name());w.setPadding(14,16,14,16);w.refreshAfterDate=new Date(Date.now()+15*60000);
+  w.url=cfg?"shortcuts://run-shortcut?name="+encodeURIComponent("AXIS Record Test Time"):"scriptable:///run/"+encodeURIComponent(Script.name());w.setPadding(14,16,14,16);w.refreshAfterDate=new Date(Date.now()+15*60000);
   const text=(o,v,size,bold=false,opacity=1)=>{const t=o.addText(v);t.font=bold?Font.semiboldSystemFont(size):Font.systemFont(size);t.textColor=Color.white();t.textOpacity=opacity;t.lineLimit=1;t.minimumScaleFactor=.65;return t};
   text(w,"PIONEERING · TEST ONLY",11,true,.85);w.addSpacer(8);
   let snap=null;try{if(cfg&&state.snapshot)snap=await cryptoCall("open",state.snapshot,"snapshot")}catch(e){}
@@ -104,5 +116,8 @@ async function widget(){
   text(w,state.queue.length?state.queue.length+" awaiting AXIS · Tap to log":age>3600000?"Last synced "+new Date(snap.at).toLocaleDateString()+" · Tap to log":"+ Tap to record time · AXIS",10,true,.85);
   return w;
 }
-if(config.runsInWidget){await sync();Script.setWidget(await widget())}else await menu();
+if(config.runsInWidget){await sync();Script.setWidget(await widget())}else if(config.runsWithSiri||(typeof args!=="undefined"&&args.shortcutParameter!=null)){
+  try{Script.setShortcutOutput(await quickRecord(args.shortcutParameter))}
+  catch(e){Script.setShortcutOutput("Not recorded — "+String(e.message||e))}
+}else await menu();
 Script.complete();
