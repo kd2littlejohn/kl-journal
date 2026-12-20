@@ -87,7 +87,7 @@ async function menu(){
   const i=await a.presentAlert();try{if(i===0)await record();if(i===1)await record("nwp");if(i===2)await migrate();if(i===3)await pair();if(i===4)await sync();if(i===5)await (await widget()).presentMedium()}catch(e){await notice("AXIS",String(e.message||e))}
 }
 async function widget(){
-  const w=new ListWidget();w.backgroundColor=new Color("#292523");try{w.backgroundStyle="transparent"}catch(e){}
+  const w=new ListWidget();w.backgroundColor=new Color("#292523");if(config.runsInWidget){try{w.backgroundStyle="transparent"}catch(e){}}
   w.url="scriptable:///run/"+encodeURIComponent(Script.name());w.setPadding(14,16,14,16);w.refreshAfterDate=new Date(Date.now()+15*60000);
   const text=(o,v,size,bold=false,opacity=1)=>{const t=o.addText(v);t.font=bold?Font.semiboldSystemFont(size):Font.systemFont(size);t.textColor=Color.white();t.textOpacity=opacity;t.lineLimit=1;t.minimumScaleFactor=.65;return t};
   text(w,"PIONEERING · TEST ONLY",11,true,.85);w.addSpacer(8);
