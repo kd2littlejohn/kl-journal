@@ -95,3 +95,21 @@ test('isolated app, mailbox and widget round trip: offline retry, duplicate revi
   labels.length=0;await widget.widget();assert.ok(labels.includes('3 / 15h'));assert.ok(labels.includes('5 / 50h'));
   assert.ok(!JSON.stringify([...files.values()]).includes(cfg.key));assert.ok(!JSON.stringify([...files.values()]).includes('"minutes"'));
 });
+
+test('record form accepts separate hours and minutes for both widget and NWP, rejecting invalid inputs',async()=>{
+  for(const file of ['widgets/axis-pioneering.js']){
+    const record='async function record'+fs.readFileSync(path.join(root,file),'utf8').split('async function record')[1].split('async function migrate')[0];
+    const run=async(values,source='widget')=>{
+      const queued=[],forms=[];
+      class Alert {constructor(){this.fields=[];forms.push(this)}addAction(){}addCancelAction(){}addTextField(label,initial){this.fields.push({label,initial})}async presentAlert(){return 0}textFieldValue(i){return values[i]}}
+      const ctx=context({Alert,td:'2026-12-20',cats:{'Group ministry':'h2h'},validDate:d=>d==='2026-12-20',enqueue:async(...args)=>queued.push(args),sync:async()=>{},notice:async()=>{}});
+      vm.runInContext(record,ctx);await ctx.record(source);
+      assert.deepEqual(forms[1].fields.map(x=>x.label),['Hours','Minutes','YYYY-MM-DD']);
+      return queued[0];
+    };
+    assert.deepEqual(await run(['1','30','2026-12-20']),['2026-12-20',90,'h2h','widget']);
+    assert.deepEqual(await run(['','45','2026-12-20'],'nwp'),['2026-12-20',45,'h2h','nwp']);
+    assert.deepEqual(await run(['24','0','2026-12-20']),['2026-12-20',1440,'h2h','widget']);
+    for(const v of [['0','0','2026-12-20'],['1','60','2026-12-20'],['24','1','2026-12-20'],['-1','30','2026-12-20'],['1.5','0','2026-12-20'],['1','0','2026-12-21']])await assert.rejects(run(v),/Enter 0–24 hours/);
+  }
+});
