@@ -19,18 +19,19 @@ async function cryptoCall(op,data,context){
   if(!cryptoView){cryptoView=new WebView();await cryptoView.loadHTML("<html><head><meta http-equiv='Content-Security-Policy' content=\"default-src 'none'\"></head><body></body></html>","https://localhost/")}
   // This WebView has no remote content. Fail closed on iOS builds without WebCrypto.
   const input=JSON.stringify({op,data,context,key:cfg.key,id:cfg.id});
-  const r=await cryptoView.evaluateJavaScript(`(async()=>{try{
+  const raw=await cryptoView.evaluateJavaScript(`(async()=>{const finish=v=>completion(JSON.stringify(v));try{
     if(!crypto.subtle)throw Error('WebCrypto not available');
     const q=${input},ub=s=>new TextEncoder().encode(s),bu=b=>new TextDecoder().decode(b);
     const b64=b=>{let s='';for(const v of new Uint8Array(b))s+=String.fromCharCode(v);return btoa(s).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'')};
     const un=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
     const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
-    if(q.op==='id'){completion({value:'w_'+b64(rnd(16))});return}
+    if(q.op==='id'){finish({value:'w_'+b64(rnd(16))});return}
     const k=await crypto.subtle.importKey('raw',un(q.key),'AES-GCM',false,['encrypt','decrypt']);
     const aad=ub(q.id+':'+q.context);
-    if(q.op==='seal'){const iv=rnd(12),ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad},k,ub(JSON.stringify(q.data)));const a=new Uint8Array(12+ct.byteLength);a.set(iv);a.set(new Uint8Array(ct),12);completion({value:'v1.'+b64(a)})}
-    else{if(!/^v1\\.[A-Za-z0-9_-]+$/.test(q.data))throw Error('Invalid ciphertext');const a=un(q.data.slice(3));completion({value:JSON.parse(bu(await crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(0,12),additionalData:aad},k,a.slice(12))))})}
-  }catch(e){completion({error:String(e.message||e)})}})()`,true);
+    if(q.op==='seal'){const iv=rnd(12),ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad},k,ub(JSON.stringify(q.data)));const a=new Uint8Array(12+ct.byteLength);a.set(iv);a.set(new Uint8Array(ct),12);finish({value:'v1.'+b64(a)})}
+    else{if(!/^v1\\.[A-Za-z0-9_-]+$/.test(q.data))throw Error('Invalid ciphertext');const a=un(q.data.slice(3));finish({value:JSON.parse(bu(await crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(0,12),additionalData:aad},k,a.slice(12))))})}
+  }catch(e){finish({error:String(e.message||e)})}})(); true;`,true);
+  const r=JSON.parse(raw);
   if(!r||r.error)throw Error(r&&r.error||"Encryption unavailable");return r.value;
 }
 async function request(op,args={}){

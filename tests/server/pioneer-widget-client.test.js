@@ -15,7 +15,7 @@ function context(extras={}) {
 }
 class MockWebView {
   async loadHTML(){}
-  async evaluateJavaScript(js,callback){assert.equal(callback,true);return new Promise(resolve=>vm.runInContext(js,context({completion:resolve})))}
+  async evaluateJavaScript(js,callback){assert.equal(callback,true);return new Promise(resolve=>{const immediate=vm.runInContext(js,context({completion:v=>{assert.equal(typeof v,'string');resolve(v)}}));assert.equal(immediate,true,'WebView requires a supported immediate return type')})}
 }
 test('app and Scriptable encrypt/decrypt the same envelope, wrong context fails closed',async()=>{
   const cfg={id:'w_'+Buffer.alloc(16,7).toString('base64url'),key:Buffer.alloc(32,9).toString('base64url')};
