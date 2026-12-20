@@ -17,7 +17,7 @@ const KEY = '';
 
 // Filled in by the release workflow at deploy time (version, commit, time). 'api' rises when operations are added;
 // operations are never removed or changed incompatibly, so older copies of the app keep working during updates.
-const AX_BUILD = { version: 'dev', commit: 'local', time: 0, api: 6 };
+const AX_BUILD = { version: 'dev', commit: 'local', time: 0, api: 7 };
 
 const FOLDER_NAME = 'KL Journal'; // keep: your existing Drive backups live in this folder
 const FILE_NAME = 'kl-journal-data.json';
@@ -41,6 +41,11 @@ function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (err) { return out_({ error: 'bad_request' }); }
   if (!req || typeof req.op !== 'string') return out_({ error: 'bad_request' });
+  // The Pioneer widget has a separate, narrowly scoped capability; it cannot use account operations.
+  if (req.op === 'ppw_read' || req.op === 'ppw_submit') {
+    try { return out_(ppwDevice_(req)); }
+    catch (err) { return out_({ error: String(err && err.message || err) }); }
+  }
   // New: every request is a signed-in family member (see "AXIS accounts" below).
   if (req.s || AX_OPEN[req.op]) {
     try { const res = axRoute_(req, e); try { ntFlush_(); } catch (x) {} return out_(res); }
@@ -546,7 +551,8 @@ const AX_TABS = { members: ['sub', 'email', 'name', 'color', 'role', 'admin', 'm
   fam_items: ['id', 'type', 'owner', 'updated', 'deleted', 'data'],
   notifs: ['id', 'to', 'cat', 'type', 'ref', 'title', 'body', 'by', 'created', 'read', 'dismissed', 'key', 'push', 'snooze'],
   nprefs: ['sub', 'data', 'updated'],
-  pdevices: ['id', 'sub', 'sid', 'ep', 'name', 'data', 'updated'] };
+  pdevices: ['id', 'sub', 'sid', 'ep', 'name', 'data', 'updated'],
+  pp_widget: ['sub', 'id', 'hash', 'snapshot', 'inbox', 'updated'] };
 function axStore_() {
   let id = AX_PROPS.getProperty('AXIS_STORE_ID'), ss = null;
   if (id) try { ss = SpreadsheetApp.openById(id); } catch (e) { ss = null; }
@@ -1019,6 +1025,88 @@ function axDisplayFeed_(dev, req) {
   return { api: AX_BUILD.api, display: dev.label, tz: ntTz_(), today: today, from: from, to: to, at: Date.now(), people: people, events: events, chores: chores, lists: lists, notes: notes };
 }
 
+// ---------- Pioneer widget: encrypted, purpose-limited companion mailbox ----------
+// Only the owner's signed-in AXIS app can publish a snapshot or acknowledge commands.
+// A separate random capability permits precisely read/submit, not journal, family or calendar access.
+// The AES-GCM key is shared locally by the owner, never sent to or stored by this server.
+function ppwId_(id) {
+  if (!/^w_[A-Za-z0-9_-]{22,43}$/.test(String(id || ''))) throw new Error('bad_widget_id');
+  return String(id);
+}
+function ppwCipher_(value, max) {
+  const s = String(value || '');
+  if (s.length > max || !/^v1\.[A-Za-z0-9_-]{38,}$/.test(s)) throw new Error('not_encrypted');
+  return s;
+}
+function ppwHash_(token) {
+  if (!/^t_[A-Za-z0-9_-]{43}$/.test(String(token || ''))) throw new Error('widget_denied');
+  return 'h_' + axB64u_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(token)));
+}
+function ppwOwner_(me) {
+  if (!me.owner) throw new Error('owner_only');
+  return axRows_('pp_widget').find(r => axSubEq_(r.o.sub, me.sub));
+}
+function ppwInbox_(o) { const a = JSON.parse(String(o.inbox || '[]')); if (!Array.isArray(a)) throw new Error('widget_inbox_invalid'); return a; }
+function ppwSetup_(me, req) {
+  const id = ppwId_(req.id), hash = String(req.hash || '');
+  if (!/^h_[A-Za-z0-9_-]{43}$/.test(hash)) throw new Error('bad_widget_hash');
+  return axLocked_(function () {
+    const r = ppwOwner_(me);
+    if (r && r.o.id && (r.o.id !== id || !axEq_(String(r.o.hash), hash))) throw new Error('widget_already_paired');
+    if (!r || !r.o.id) {
+      const o = { sub: me.sub, id, hash, snapshot: '', inbox: '[]', updated: Date.now() };
+      if (r) axSet_('pp_widget', r.row, o); else axAdd_('pp_widget', o);
+    }
+    return { ok: true };
+  });
+}
+function ppwExchange_(me, req) {
+  return axLocked_(function () {
+    const r = ppwOwner_(me);
+    if (!r || !r.o.id || r.o.id !== ppwId_(req.id)) throw new Error('widget_not_paired');
+    let inbox = ppwInbox_(r.o);
+    if (req.snapshot !== undefined) {
+      const snapshot = ppwCipher_(req.snapshot, 40000);
+      const acks = Array.isArray(req.acks) ? req.acks.slice(0, 100).map(ppwId_) : [];
+      const set = new Set(acks);
+      inbox = inbox.filter(i => !set.has(i.id));
+      r.o.snapshot = snapshot; r.o.inbox = JSON.stringify(inbox); r.o.updated = Date.now();
+      axSet_('pp_widget', r.row, r.o);
+    } else if (req.acks !== undefined) throw new Error('widget_snapshot_required');
+    return { items: inbox, updated: Number(r.o.updated) };
+  });
+}
+function ppwRevoke_(me) {
+  return axLocked_(function () {
+    const r = ppwOwner_(me);
+    if (r) {
+      if (ppwInbox_(r.o).length) throw new Error('widget_pending');
+      axSet_('pp_widget', r.row, { sub: me.sub, updated: Date.now() });
+    }
+    return { ok: true };
+  });
+}
+function ppwDevice_(req) {
+  const hash = ppwHash_(req.token), id = ppwId_(req.id);
+  return axLocked_(function () {
+    const r = axRows_('pp_widget').find(x => x.o.id === id && axEq_(String(x.o.hash), hash));
+    if (!r) throw new Error('widget_denied');
+    const inbox = ppwInbox_(r.o);
+    if (req.op === 'ppw_submit') {
+      const cid = ppwId_(req.commandId), data = ppwCipher_(req.data, 2048);
+      const prev = inbox.find(x => x.id === cid);
+      if (prev && prev.data !== data) throw new Error('widget_id_conflict');
+      if (!prev) {
+        const next = inbox.concat({ id: cid, data });
+        if (next.length > 100 || JSON.stringify(next).length > 40000) throw new Error('widget_inbox_full');
+        r.o.inbox = JSON.stringify(next); axSet_('pp_widget', r.row, r.o);
+      }
+      return { ok: true };
+    }
+    return { snapshot: String(r.o.snapshot || ''), updated: Number(r.o.updated), pending: inbox.map(x => x.id) };
+  });
+}
+
 // ---------- routing ----------
 const AX_OPEN = { auth_google: 1, auth_code: 1, pair_claim: 1, hello: 1, display_claim: 1, display_feed: 1 };
 const AX_OWNER_ONLY = { ping: 1, calendars: 1, events: 1, create: 1, cal_put: 1, cal_del: 1, load: 1, save: 1, legacy_off: 1, sys_status: 1 };
@@ -1034,6 +1122,9 @@ function axRoute_(req, e) {
   if ((req.op === 'transcribe' || req.op === 'summarize' || req.op === 'vision') && me.minor && !axSettings_().allow_minor_ai) throw new Error('minor_ai_off');
   switch (req.op) {
     case 'me': return { me: axPublicMe_(me) };
+    case 'ppw_setup': return ppwSetup_(me, req);
+    case 'ppw_exchange': return ppwExchange_(me, req);
+    case 'ppw_revoke': return ppwRevoke_(me);
     case 'keys_put': return axKeysPut_(me, req);
     case 'docs_put': return axDocsPut_(me, req);
     case 'docs_since': return axDocsSince_(me, req);
@@ -1771,7 +1862,8 @@ const AX_SCHEMA = [
   { id: 3, name: 'Push devices moved into the AXIS Store', backup: true, run: function () { pushStore_(); } },
   { id: 4, name: 'Reminder timer (every 5 minutes)', run: function () { pushEnsureTrigger_(); } },
   { id: 5, name: 'Old shared key kept in Script Properties', run: function () {
-      if (KEY && AX_PROPS.getProperty('LEGACY_KEY') === null && AX_PROPS.getProperty('LEGACY_OFF') !== 'true') AX_PROPS.setProperty('LEGACY_KEY', KEY); } }
+      if (KEY && AX_PROPS.getProperty('LEGACY_KEY') === null && AX_PROPS.getProperty('LEGACY_OFF') !== 'true') AX_PROPS.setProperty('LEGACY_KEY', KEY); } },
+  { id: 6, name: 'Encrypted Pioneer widget mailbox', run: function () { axStore_(); } }
 ];
 function axSchemaNow_() { return Number(AX_PROPS.getProperty('SCHEMA_VERSION') || 0); }
 function axSchemaLatest_() { return AX_SCHEMA[AX_SCHEMA.length - 1].id; }
