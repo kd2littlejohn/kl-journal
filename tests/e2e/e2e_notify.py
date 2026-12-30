@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 import sys, json, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from axlib import *
 from playwright.sync_api import sync_playwright
@@ -37,7 +38,7 @@ with sync_playwright() as p:
     K.click('[data-asgnew]'); K.wait_for_timeout(300)
     check('Admin can choose who it’s for', K.locator('select[data-asgf=to]').count() == 1)
     K.select_option('select[data-asgf=to]', label='Mia'); K.fill('[data-asgf=title]', 'Clean the kitchen'); K.select_option('select[data-asgf=cat]', 'household')
-    K.fill('[data-asgf=due]', '2026-12-25'); K.click('[data-asgsave]'); K.wait_for_timeout(1200)
+    K.fill('[data-asgf=due]', (date.today() + timedelta(days=7)).isoformat()); K.click('[data-asgsave]'); K.wait_for_timeout(1200)
     st = api('/__state'); mia_n = [n for n in st['notifs'] if 'Clean the kitchen' in n['body']]
     check('Server notified Mia only', len(mia_n) == 1 and str(mia_n[0]['to']).startswith('1.07') or len(mia_n) == 1, mia_n)
     check('Kevin sees it in Family assignments as Assigned', 'Clean the kitchen' in K.inner_text('#main') and 'Assigned' in K.inner_text('#main'))
