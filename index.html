@@ -324,6 +324,8 @@ textarea.jtitle{min-height:0;border:0;border-bottom:1px solid var(--line);border
 .mgrid .h{text-align:center;font-size:12px;color:var(--mute);font-weight:600;padding:4px 0}
 .mday{min-height:58px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:4px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:14px}
 .mday.out{opacity:.38}.mday.now{border-color:var(--acc)}.mday.sel{background:var(--acc-soft);border-color:var(--acc)}
+button.ppc.trd{background-image:repeating-linear-gradient(135deg,transparent 0 6px,rgba(127,127,127,.15) 6px 12px)}
+.mday.shift-day.sel{outline:2px solid var(--acc);outline-offset:1px}
 .mday{position:relative;overflow:hidden}.mday .dt{position:absolute;left:0;right:0;top:0;height:3px}
 .persp{padding:16px 18px 12px;margin-top:6px}.persp .pk{font:600 11px Inter,system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--acc)}.persp .pk span{color:var(--mute);letter-spacing:.08em}
 .pq{position:relative;margin:10px 0 12px;padding-left:30px;font:500 19px/1.45 Lora,Georgia,serif;color:var(--ink)}.pq .pm{position:absolute;left:0;top:-6px;font:600 40px/1 Lora,Georgia,serif;color:rgba(var(--acc-rgb),.75)}
@@ -2928,11 +2930,16 @@ function bibleFinish(){const T=track().idx,left=T.length-T.indexOf(nextIdx());co
 const CALADD='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 10h17M12 13v5M9.5 15.5h5"/></svg>',CALOK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 10h17M9 15l2 2 4-4"/></svg>';
 const CYC=['S1','B1','S2','B2','S3','B3','S4','B4','S5','Off1','Off2','Off3','Off4','Off5','Off6'];
 // Day-type colors for the calendar (changeable in More → Schedule)
-const DEFCOL={S:'#c9a24e',B:'#a0703f',O:'#5f6e78',L:'#6f7f5a',W:'#7d5f82'};
+const DEFCOL={S:'#c0392b',B:'#ffffff',O:'#ffffff',L:'#6f7f5a',W:'#7d5f82'};
 const TYNAME={S:'Shift',B:'Between',O:'Off',L:'Light duty',W:'Weekend'};
 function dayCol(t){const c=(get('settings',setDef).dayColors||{})[t];return /^#[0-9a-f]{6}$/i.test(c||'')?c:(DEFCOL[t]||'#5f6e78')}
 function rgba(hex,a){const n=parseInt(hex.slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`}
-function dayLegend(types){return `<div class="dleg">${types.map(t=>`<span><i style="background:${dayCol(t)}"></i>${esc(TYNAME[t])}</span>`).join('')}</div>`}
+// White in the Between/Off color picker means the current theme's plain card.
+function dayTint(t){
+  const c=dayCol(t);
+  return (t==='B'||t==='O')&&c.toLowerCase()==='#ffffff'?'':c
+}
+function dayLegend(types){return `<div class="dleg">${types.map(t=>`<span><i style="background:${dayTint(t)||'var(--card);border:1px solid var(--line)'}"></i>${esc(TYNAME[t])}</span>`).join('')}</div>`}
 function schedule(){if(!shiftOn())return {mode:'none',s1:''};const st=get('settings',setDef);return st.sched||{mode:'light',s1:''}}
 function cycIdx(date){const sc=schedule();if(sc.mode!=='cycle'||!sc.s1)return -1;const n=Math.round((parse(date)-parse(sc.s1))/864e5);return ((n%15)+15)%15}
 // ---- Shift days from your calendar (schedule mode "cal")
@@ -3147,8 +3154,8 @@ function vPlanWeek(){
   setTimeout(()=>loadRange(start,end),0);
   const rows=ds.map(d=>{
     const day=cache['day-'+d],p=day&&day.plan,top=p&&p.top&&p.top.find(x=>x.t),ev=rangeEvents(start,end,d),dueN=tkOn(d).length,cl=cycleLabel(d);
-    const wty=dayType(d),wdc=dayCol(wty);return `<button class="wkrow ${d===today()?'now':''}" data-goday="${d}" style="border-left-color:${wdc}"><div class="wd"><b>${esc(fmtDate(d,{weekday:'short'}))}</b><span>${esc(fmtDate(d,{month:'short',day:'numeric'}))}</span></div><div>
-      <div class="wtags"><span class="badge" style="background:${rgba(wdc,.22)};color:${wdc};border-color:${rgba(wdc,.5)}">${esc(TYNAME[wty]||wty)}${cl?' · '+esc(cl):''}</span><span class="mini" aria-label="Anchors">${ANCH.map(([k])=>`<i class="${lvl(day,k)>0?'on':''}"></i>`).join('')}</span>${(()=>{const r=dayRows(d,ev);return r.total?`<span class="calnote">${r.n}/${r.total} done</span>`:''})()}${dueN?`<span class="calnote">· ${dueN} task${dueN>1?'s':''}</span>`:''}</div>
+    const wty=dayType(d),wdc=dayTint(wty);return `<button class="wkrow ${d===today()?'now':''}" data-goday="${d}" style="border-left-color:${wdc||'transparent'}"><div class="wd"><b>${esc(fmtDate(d,{weekday:'short'}))}</b><span>${esc(fmtDate(d,{month:'short',day:'numeric'}))}</span></div><div>
+      <div class="wtags"><span class="badge" style="${wdc?`background:${rgba(wdc,.22)};color:${wty==='S'?'var(--ink)':wdc};border-color:${rgba(wdc,.5)}`:'background:none;color:var(--ink);border-color:var(--line)'}">${esc(TYNAME[wty]||wty)}${cl?' · '+esc(cl):''}</span><span class="mini" aria-label="Anchors">${ANCH.map(([k])=>`<i class="${lvl(day,k)>0?'on':''}"></i>`).join('')}</span>${(()=>{const r=dayRows(d,ev);return r.total?`<span class="calnote">${r.n}/${r.total} done</span>`:''})()}${dueN?`<span class="calnote">· ${dueN} task${dueN>1?'s':''}</span>`:''}</div>
       ${top?`<div class="wl"><small>Top:</small> ${esc(top.t)}</div>`:''}
       ${ev.slice(0,3).map(e=>`<div class="wl"><span class="t">${e.all?'All day':esc(fmtTime(e.s))}</span>${e.redwood?'<span style="color:#3b7dd8">● </span>':''}${esc(e.t)}</div>`).join('')}${ev.length>3?`<div class="wl"><small>+${ev.length-3} more</small></div>`:''}
     </div></button>`}).join('');
@@ -3163,7 +3170,7 @@ function vMonth(){
   const start=ds[0],end=addDays(ds[ds.length-1],1);setTimeout(()=>loadRange(start,end),0);
   const sel=S.mday&&S.mday>=start&&S.mday<end?S.mday:(today().slice(0,7)===m?today():m+'-01');
   const cells=ds.map(d=>{const ev=rangeEvents(start,end,d),day=cache['day-'+d],has=day&&((day.text||'').trim()||ANCH.some(([k])=>lvl(day,k)>0)),tk=tkOn(d).length>0;
-    const ty=dayType(d),dc=dayCol(ty);return `<button class="mday ${d.slice(0,7)!==m?'out':''} ${d===today()?'now':''} ${d===sel?'sel':''}" data-mday="${d}" style="${d===sel?'':`background:${rgba(dc,.2)};`}${d===today()||d===sel?'':`border-color:${rgba(dc,.45)}`}" aria-label="${esc(fmtDate(d,{weekday:'long',month:'long',day:'numeric'}))} · ${esc(TYNAME[ty]||'')} day"><span class="dt" style="background:${dc}"></span><span class="n">${parse(d).getDate()}</span><span class="mdots">${ev.length?`<i${ev.some(e=>e.redwood)?' style="background:#3b7dd8"':''}></i>${ev.length>1?ev.length:''}`:''}${has?'<i class="e"></i>':''}${tk?'<i class="k"></i>':''}</span></button>`}).join('');
+    const ty=dayType(d),dc=dayTint(ty),shift=['S','B','O'].includes(ty);return `<button class="mday ${shift?'shift-day ':''}${d.slice(0,7)!==m?'out':''} ${d===today()?'now':''} ${d===sel?'sel':''}" data-mday="${d}" style="${shift||d!==sel?`background:${dc?rgba(dc,.2):'var(--card)'};`:''}${!dc||d===today()||d===sel?'':`border-color:${rgba(dc,.45)}`}" aria-label="${esc(fmtDate(d,{weekday:'long',month:'long',day:'numeric'}))} · ${esc(TYNAME[ty]||'')} day"><span class="dt" style="background:${dc||'transparent'}"></span><span class="n">${parse(d).getDate()}</span><span class="mdots">${ev.length?`<i${ev.some(e=>e.redwood)?' style="background:#3b7dd8"':''}></i>${ev.length>1?ev.length:''}`:''}${has?'<i class="e"></i>':''}${tk?'<i class="k"></i>':''}</span></button>`}).join('');
   const ev=rangeEvents(start,end,sel),day=cache['day-'+sel],due=tkOn(sel,true);
   return `${ministryEditor(sel)}${rwCalendarCard(sel,sel,true,m)}<div class="card">${rangeNote(start,end)}
     <div class="mgrid">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(x=>`<div class="h">${x}</div>`).join('')}${cells}</div>
@@ -3600,7 +3607,7 @@ function vSetup(){
     `+wsShareHTML():`<p class="muted" style="margin-top:0">Weekdays are regular days; Saturdays and Sundays are weekends. Your routines and Top 3 follow that. Tap a day type on the Plan card to change any single day.</p>`}
     <span class="lbl" style="margin-top:14px">Calendar colors</span>
     <div class="dcols">${(shiftOn()?['S','B','O','L','W']:['D','W']).map(t=>`<label><input type="color" data-dcol="${t}" value="${dayCol(t)}" aria-label="${TYNAME[t]} day color">${TYNAME[t]}</label>`).join('')}</div>
-    <p class="calnote" style="margin-top:6px">Each day on the Week and Month calendars is tinted by its day type. <button class="lnk" data-act="dcolreset" style="font-size:13px">Reset colors</button></p>
+    <p class="calnote" style="margin-top:6px">${shiftOn()?'Between and Off use the theme background when set to white.':'Week and Month use your day colors.'} <button class="lnk" data-act="dcolreset" style="font-size:13px">Reset colors</button></p>
     ${axModOn('spiritual')?'<p class="calnote" style="margin-top:14px">Bible reading plan, tracks and place are on the <b>Spiritual</b> tab.</p>':''}
     <span class="lbl" style="margin-top:14px">Routine times</span><div class="chips"><button class="chip" data-exact="0" aria-pressed="${!st.exactTimes}">Flexible · no set times</button><button class="chip" data-exact="1" aria-pressed="${!!st.exactTimes}">Exact times</button></div><p class="calnote" style="margin-top:6px">Flexible keeps your routine in order (morning, afternoon, evening) without clock times, so nothing feels missed.</p>
     ${MCP?`<label style="display:block;margin-top:12px"><span class="lbl">Add new events to</span><select id="addcal"><option value="">Main calendar</option>${(CALS||[]).filter(c=>!/#holiday@|#contacts@|#weeknum@/.test(c.id)).map(c=>`<option value="${esc(c.id)}" ${c.id===(st.addCal||'')?'selected':''}>${esc(calName(c))}</option>`).join('')}</select></label>`:''}
@@ -5852,18 +5859,27 @@ function ppItemsOn(doc,d){const cx=doc.cx||{},P=ppS(),fix=P.fix||{},out=[];
   (doc.s||[]).filter(s=>s.d===d).sort((a,b)=>(a.t||'')<(b.t||'')?-1:1).forEach(s=>out.push(s));
   (doc.s||[]).filter(s=>s.k==='job'&&s.m>=1440&&addDays(s.d,1)===d&&ppLive(s)).forEach(s=>out.push({k:'job',t:'00:00',m:0,label:'Redwood until '+ppFmtT(s.t),ro:1,tail:1}));
   return out}
-function ppBar(it){if(it.k==='ashift')return `<i class="ppb" style="background:${PPCOL.ashift}${it.tail?';opacity:.45':''}"></i>`;
+function ppBar(it){if(it.k==='ashift')return `<i class="ppb" style="background:${dayCol('S')}"></i>`;
   const c=PPCOL[it.k==='log'?'personal':it.k]||'#888',dim=['cancelled','missed'].includes(it.st);
   return `<i class="ppb${it.st==='tentative'||it.st==='proposed'?' tent':''}${dim?' dim':''}" style="--c:${c}"></i>`}
+// Before the first plan is generated, show the existing rotation for display
+// only. A loaded shift calendar and explicit trades take precedence.
+function ppCalendarItems(doc,d){
+  const items=ppItemsOn(doc,d);
+  if(!doc.cx?.shift&&shiftOn()&&dayType(d)==='S'&&!ppS().fix?.[d])
+    items.unshift({k:'ashift',label:'A-Shift',ro:1});
+  return items
+}
 function ppMonthGrid(ym,doc){const days=ppDays(ym),first=parse(days[0]).getDay(),lead=first,td=today(),sel=ppV().day,trade=(doc.cx&&doc.cx.trade)||{};
   const cells=[];for(let i=0;i<lead;i++)cells.push('<span class="ppc emp"></span>');
-  days.forEach(d=>{const it=ppItemsOn(doc,d),mh=(doc.s||[]).filter(s=>s.d===d&&ppIsMin(s)&&ppLive(s)).reduce((a,s)=>a+(s.st==='done'||s.st==='partial'?Number(s.a)||0:(Number(s.m)||0)/60),0);
-    cells.push(`<button class="ppc${d===td?' td':''}${d===sel?' sel':''}${trade[d]&&!(ppS().fix||{})[d]?' trd':''}" data-ppday="${d}" aria-label="${esc(fmtDate(d,{weekday:'long',month:'long',day:'numeric'}))}: ${it.filter(x=>!x.tail).map(x=>x.label||PPKIND[x.k==='log'?'personal':x.k]).join(', ')||'open'}"><span class="ppn">${Number(d.slice(8))}</span><span class="ppbars">${it.filter(x=>!x.tail||x.k==='ashift').slice(0,5).map(ppBar).join('')}</span>${mh?`<span class="pph">${ppH(mh)}</span>`:''}</button>`)});
+  days.forEach(d=>{const it=ppCalendarItems(doc,d),mh=(doc.s||[]).filter(s=>s.d===d&&ppIsMin(s)&&ppLive(s)).reduce((a,s)=>a+(s.st==='done'||s.st==='partial'?Number(s.a)||0:(Number(s.m)||0)/60),0);
+    const duty=it.some(x=>x.k==='ashift'&&!x.tail);
+    cells.push(`<button style="background-color:${duty?rgba(dayCol('S'),.2):'var(--card)'}" class="ppc${d===td?' td':''}${d===sel?' sel':''}${trade[d]&&!(ppS().fix||{})[d]?' trd':''}" data-ppday="${d}" aria-label="${esc(fmtDate(d,{weekday:'long',month:'long',day:'numeric'}))}: ${it.filter(x=>!x.tail).map(x=>x.label||PPKIND[x.k==='log'?'personal':x.k]).join(', ')||'open'}"><span class="ppn">${Number(d.slice(8))}</span><span class="ppbars">${it.filter(x=>!x.tail).slice(0,5).map(ppBar).join('')}</span>${mh?`<span class="pph">${ppH(mh)}</span>`:''}</button>`)});
   return `<div class="ppgrid" role="grid"><span class="ppdh">S</span><span class="ppdh">M</span><span class="ppdh">T</span><span class="ppdh">W</span><span class="ppdh">T</span><span class="ppdh">F</span><span class="ppdh">S</span>${cells.join('')}</div>`}
 function ppWeekList(ym,doc){const V=ppV(),base=V.wk||weekStart(ppYM(today())===ym?today():ym+'-01'),days=[...Array(7)].map((_,i)=>addDays(base,i));
   return `<div class="ppwkhd"><button class="btn sm" data-ppwk="-7" aria-label="Previous week">‹</button><b>${esc(fmtDate(days[0],{month:'short',day:'numeric'}))} – ${esc(fmtDate(days[6],{month:'short',day:'numeric'}))}</b><button class="btn sm" data-ppwk="7" aria-label="Next week">›</button></div>
-    ${days.map(d=>{const dd=cache[ppKey(ppYM(d))]||{s:[],cx:doc.cx},it=ppItemsOn(dd,d).filter(x=>!x.tail);
-      return `<button class="ppwrow" data-ppday="${d}"><span class="ppwd"><b>${esc(fmtDate(d,{weekday:'short'}))}</b><small>${esc(fmtDate(d,{month:'short',day:'numeric'}))}</small></span><span class="ppwit">${it.map(x=>`<span class="ppchip" style="--c:${PPCOL[x.k==='log'?'personal':x.k]}">${esc(x.k==='recovery'?'Recovery & family':x.k==='ashift'?'A-Shift':(x.t&&x.k!=='log'?ppFmtT(x.t)+' ':'')+(x.label||PPKIND[x.k==='log'?'personal':x.k]))}${x.st&&!['planned','proposed','confirmed'].includes(x.st)?' · '+esc(PPST[x.st]):''}</span>`).join('')||'<small class="muted">Open</small>'}</span></button>`}).join('')}`}
+    ${days.map(d=>{const dd=cache[ppKey(ppYM(d))]||{s:[],cx:doc.cx},it=ppCalendarItems(dd,d).filter(x=>!x.tail);
+      return `<button class="ppwrow" data-ppday="${d}"><span class="ppwd"><b>${esc(fmtDate(d,{weekday:'short'}))}</b><small>${esc(fmtDate(d,{month:'short',day:'numeric'}))}</small></span><span class="ppwit">${it.map(x=>`<span class="ppchip" style="--c:${x.k==='ashift'?dayCol('S'):PPCOL[x.k==='log'?'personal':x.k]}">${esc(x.k==='recovery'?'Recovery & family':x.k==='ashift'?'A-Shift':(x.t&&x.k!=='log'?ppFmtT(x.t)+' ':'')+(x.label||PPKIND[x.k==='log'?'personal':x.k]))}${x.st&&!['planned','proposed','confirmed'].includes(x.st)?' · '+esc(PPST[x.st]):''}</span>`).join('')||'<small class="muted">Open</small>'}</span></button>`}).join('')}`}
 function ppSessRow(s,ym){const P=ppS(),ro=s.src==='cal',isMin=ppIsMin(s),done=s.st==='done'||s.st==='partial';
   const head=s.k==='recovery'?'Recovery & family time':s.k==='job'?ppTitle(s)+' · '+ppFmtT(s.t)+' · '+ppH(s.m/60):(s.k==='log'?'Ministry logged':PPKIND[s.k])+(s.t&&s.k!=='log'?' · '+ppFmtT(s.t)+'–'+ppFmtT(ppHM(ppSEnd(s))):'');
   return `<div class="ppsess" style="--c:${PPCOL[s.k==='log'?'personal':s.k]}"><div class="ppsh"><b>${esc(head)}</b><span class="ppst">${esc(PPST[s.st]||s.st)}${s.k!=='recovery'&&isMin&&s.cat?' · '+esc(PPCATN[s.cat]||''):''}${done?' · '+ppH(s.a):''}</span></div>
@@ -5886,7 +5902,7 @@ function ppDayPanel(ym,doc,d){const P=ppS(),it=ppItemsOn(doc,d),trade=(doc.cx&&d
   const meets=P.meet.filter(m=>ppMeetOn(m,d)),evs=(cx.ev||[]).filter(([a,b])=>ppOv(a,b,ppT(d,'00:00'),ppT(addDays(d,1),'00:00')));
   return `<div class="card ppday"><div class="chd"><h2>${esc(fmtDate(d,{weekday:'long',month:'long',day:'numeric'}))}</h2><button class="x" data-ppday="" aria-label="Close">✕</button></div>
     ${trade||fix?`<div class="ppnote"><b>Shift trade</b><small>${esc(trade||'Marked by you')}</small><div class="chips"><button class="chip sm" data-ppfix="${d}:work" aria-pressed="${fix==='work'}">I’m working</button><button class="chip sm" data-ppfix="${d}:off" aria-pressed="${fix==='off'}">I’m off</button>${fix?`<button class="lnkg" data-ppfix="${d}:">Clear</button>`:''}</div></div>`:''}
-    ${it.filter(x=>x.ro).map(x=>`<div class="ppsess ro" style="--c:${PPCOL[x.k]}"><b>${esc(x.label)}</b>${x.k==='ashift'&&!x.tail?`<small class="muted">${esc(ppFmtT(P.ash.start))} · ${P.ash.hours||24} hours · from your ${cx.src==='calendar'?'Fire Department calendar':'AXIS shift calendar'}</small><div class="chips"><button class="lnkg" data-ppfix="${d}:off">Not working this day?</button></div>`:''}</div>`).join('')}
+    ${it.filter(x=>x.ro).map(x=>`<div class="ppsess ro" style="--c:${x.tail?'var(--line)':x.k==='ashift'?dayCol('S'):PPCOL[x.k]}"><b>${esc(x.label)}</b>${x.k==='ashift'&&!x.tail?`<small class="muted">${esc(ppFmtT(P.ash.start))} · ${P.ash.hours||24} hours · from your ${cx.src==='calendar'?'Fire Department calendar':'AXIS shift calendar'}</small><div class="chips"><button class="lnkg" data-ppfix="${d}:off">Not working this day?</button></div>`:''}</div>`).join('')}
     ${meets.map(m=>`<div class="ppsess ro" style="--c:var(--line)"><b>${esc(m.label)} · ${esc(ppFmtT(m.t))}</b></div>`).join('')}
     ${evs.map(([a,b,t,all])=>`<div class="ppsess ro" style="--c:var(--line)"><b>${esc(t)}</b><small class="muted">${all?'All day':esc(ppFmtT(ppHM(a))+'–'+ppFmtT(ppHM(b)))}</small></div>`).join('')}
     ${it.filter(x=>!x.ro).map(s=>ppSessRow(s,ym)).join('')}
