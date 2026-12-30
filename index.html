@@ -325,6 +325,10 @@ textarea.jtitle{min-height:0;border:0;border-bottom:1px solid var(--line);border
 .mday{min-height:58px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:4px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:14px}
 .mday.out{opacity:.38}.mday.now{border-color:var(--acc)}.mday.sel{background:var(--acc-soft);border-color:var(--acc)}
 button.ppc.trd{background-image:repeating-linear-gradient(135deg,transparent 0 6px,rgba(127,127,127,.15) 6px 12px)}
+.month-nav{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;gap:4px;align-items:center;margin:0 0 12px}
+.month-nav h2{margin:0;text-align:center;font-weight:700;font-size:clamp(17px,5vw,21px);line-height:1.2;overflow-wrap:anywhere}
+.month-nav .btn{width:46px;height:46px;padding:0;background:var(--acc-soft);color:var(--ink);border:1px solid var(--acc);font-size:30px;line-height:1;touch-action:manipulation}
+.month-nav .btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .mday.shift-day.sel{outline:2px solid var(--acc);outline-offset:1px}
 .mday{position:relative;overflow:hidden}.mday .dt{position:absolute;left:0;right:0;top:0;height:3px}
 .persp{padding:16px 18px 12px;margin-top:6px}.persp .pk{font:600 11px Inter,system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--acc)}.persp .pk span{color:var(--mute);letter-spacing:.08em}
@@ -3163,6 +3167,21 @@ function vPlanWeek(){
   ${rwCalendarCard(start,addDays(end,-1),true)}<div class="card">${rangeNote(start,end)}${rows}</div>
   ${cyc?'':vWeek()}`;
 }
+function monthNav(ym,attr){
+  return `<div class="month-nav" role="group" aria-label="Month navigation">
+    <button type="button" class="btn" data-${attr}="-1" aria-label="Previous month">‹</button>
+    <h2 aria-live="polite">${esc(ppMonthName(ym))}</h2>
+    <button type="button" class="btn" data-${attr}="1" aria-label="Next month">›</button>
+  </div>`
+}
+// Keep the switcher in place when changing months alters the content above it.
+function turnMonth(button,update){
+  const top=button.getBoundingClientRect().top;
+  const label=button.getAttribute('aria-label');
+  update();
+  const next=main.querySelector(`.month-nav [aria-label="${label}"]`);
+  if(next){next.focus({preventScroll:true});scrollBy(0,next.getBoundingClientRect().top-top)}
+}
 function vMonth(){
   const m=S.month,first=parse(m+'-01'),gs=addDays(m+'-01',-first.getDay());
   const last=new Date(first.getFullYear(),first.getMonth()+1,0),lastS=ymd(last);
@@ -3172,11 +3191,13 @@ function vMonth(){
   const cells=ds.map(d=>{const ev=rangeEvents(start,end,d),day=cache['day-'+d],has=day&&((day.text||'').trim()||ANCH.some(([k])=>lvl(day,k)>0)),tk=tkOn(d).length>0;
     const ty=dayType(d),dc=dayTint(ty),shift=['S','B','O'].includes(ty);return `<button class="mday ${shift?'shift-day ':''}${d.slice(0,7)!==m?'out':''} ${d===today()?'now':''} ${d===sel?'sel':''}" data-mday="${d}" style="${shift||d!==sel?`background:${dc?rgba(dc,.2):'var(--card)'};`:''}${!dc||d===today()||d===sel?'':`border-color:${rgba(dc,.45)}`}" aria-label="${esc(fmtDate(d,{weekday:'long',month:'long',day:'numeric'}))} · ${esc(TYNAME[ty]||'')} day"><span class="dt" style="background:${dc||'transparent'}"></span><span class="n">${parse(d).getDate()}</span><span class="mdots">${ev.length?`<i${ev.some(e=>e.redwood)?' style="background:#3b7dd8"':''}></i>${ev.length>1?ev.length:''}`:''}${has?'<i class="e"></i>':''}${tk?'<i class="k"></i>':''}</span></button>`}).join('');
   const ev=rangeEvents(start,end,sel),day=cache['day-'+sel],due=tkOn(sel,true);
-  return `${ministryEditor(sel)}${rwCalendarCard(sel,sel,true,m)}<div class="card">${rangeNote(start,end)}
+  return `<div class="card">${rangeNote(start,end)}
+    ${monthNav(m,'calmonth')}
     <div class="mgrid">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(x=>`<div class="h">${x}</div>`).join('')}${cells}</div>
     ${dayLegend([...new Set(ds.filter(x=>x.slice(0,7)===m).map(dayType))].sort((a,b)=>'SBLWO'.indexOf(a)-'SBLWO'.indexOf(b)))}
     <p class="calnote" style="margin-top:8px"><span class="mdots" style="display:inline-flex"><i></i></span> calendar · <span class="mdots" style="display:inline-flex"><i class="e"></i></span> journal entry · <span class="mdots" style="display:inline-flex"><i class="k"></i></span> task due</p>
   </div>
+  ${ministryEditor(sel)}${rwCalendarCard(sel,sel,true,m)}
   <div class="card">
     <h2>${esc(fmtDate(sel,{weekday:'long',month:'long',day:'numeric'}))}</h2>
     <p class="muted" style="margin:-4px 0 8px">${esc((TYPES.find(x=>x[0]===dayType(sel))||['',''])[1])} day${cycleLabel(sel)?' · '+esc(cycleLabel(sel)):''}</p>
@@ -3680,7 +3701,7 @@ function render(){
   if(S.tab==='home'&&wsNeedsSetup())S.tab='welcome';
   setTimeout(wsShareWatch,0);
   document.querySelectorAll('nav.tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===(S.tab==='brs'?'spiritual':S.tab==='mreset'||(S.tab==='family'&&!wsNavFamily())||S.tab==='welcome'?'home':S.tab==='sessions'?'journal':S.tab==='study'?'spiritual':S.tab)?'page':'false'));if(S.tab==='brs')requestAnimationFrame(()=>document.documentElement.style.setProperty('--hh',$('header').offsetHeight+'px'));
-  const pn=S.tab==='journal'||S.tab==='spiritual'||(S.tab==='today'&&(S.seg||'day')!=='tasks');$('#prev').classList.toggle('hide',!pn);$('#next').classList.toggle('hide',!pn);
+  const pn=S.tab==='journal'||(S.tab==='spiritual'&&!(S.ppv&&ppOn()))||(S.tab==='today'&&!['tasks','month'].includes(S.seg));$('#prev').classList.toggle('hide',!pn);$('#next').classList.toggle('hide',!pn);
   axSplashOut();$('#title').classList.toggle('brand',!!heroFor());if(heroFor()){$('#title').innerHTML='<img class="axword" alt="" src="'+AXWORD+'"><span class="vh">AXIS</span>';$('#sub').textContent=fmtDate((S.tab==='journal'||S.tab==='spiritual'||(S.tab==='today'&&(S.seg||'day')==='day'))?S.date:today(),{weekday:'long',month:'long',day:'numeric',year:'numeric'})}
   else if(S.tab==='journal'){$('#title').textContent='Journal';$('#sub').textContent=fmtDate(S.date,{weekday:'long',month:'long',day:'numeric',year:'numeric'})+(S.date===today()?'':' · tap › to come back')}
   else if(S.tab==='today'&&(S.seg||'day')!=='day'){$('#title').textContent=S.seg==='tasks'?'Tasks':S.seg==='week'?'Week':'Month';const cyc=S.view==='cycle'&&schedule().mode==='cycle'&&schedule().s1;$('#sub').textContent=S.seg==='week'?(cyc?'Cycle from '+fmtDate(S.cyc,{month:'long',day:'numeric'}):'Week of '+fmtDate(S.week,{month:'long',day:'numeric'})):S.seg==='month'?parse(S.month+'-01').toLocaleDateString(undefined,{month:'long',year:'numeric'}):tasks().filter(t=>!t.done).length+' open tasks'}
@@ -3778,6 +3799,7 @@ main.addEventListener('click',e=>{
   if(b.dataset.act==='cleardone'){const t=get('tasks',{items:[]});t.items.filter(x=>x.done).forEach(x=>tomb(t,x.id));t.items=t.items.filter(x=>!x.done);save('tasks');render();return}
   if(b.dataset.seg){S.seg=b.dataset.seg;render();scrollTo(0,0);return}
   if(b.dataset.view){S.view=b.dataset.view;if(S.view==='cycle')S.cyc=cycStart(today());render();return}
+  if(b.dataset.calmonth){turnMonth(b,()=>shift(Number(b.dataset.calmonth)));return}
   if(b.dataset.mday){S.mday=b.dataset.mday;const y=scrollY;render();scrollTo(0,y);return}
   if(b.dataset.act==='rangeretry'){RANGE={};render();return}
   if(b.dataset.act==='rangeallow'){MCP.callTool(GC,'list_calendars',{pageSize:100}).then(r=>{CALS=((r.payload&&r.payload.calendars)||[]).filter(c=>c&&c.id);RANGE={};render()},()=>{});return}
@@ -5945,7 +5967,7 @@ function vPioneer(){const V=ppV(),ym=V.ym,doc=ppDoc(ym),P=ppS(),st=ppStats(ym,P)
   const has=(doc.s||[]).length>0,cur=ppYM(td),plan4=ym<'2027-05'&&cur<'2027-05'?['2027-01','2027-02','2027-03','2027-04']:[0,1,2,3].map(i=>ppAddM(cur>ym?cur:ym,i));
   const job=P.feat.job!==false,src=doc.cx&&doc.cx.src;
   return `<button class="helplink" data-ppclose style="margin:10px 0 0">‹ Spiritual Life</button>
-  <div class="sphead"><p class="spkick">Pioneer Planner</p><p class="calnote">Shared with Calendar · Aim for 15h a week for a cushion. Only logged hours count toward your goal.</p><div class="ppmnav"><button class="btn sm" data-ppm="-1" aria-label="Previous month">‹</button><h2>${esc(ppMonthName(ym))}</h2><button class="btn sm" data-ppm="1" aria-label="Next month">›</button></div>
+  <div class="sphead"><p class="spkick">Pioneer Planner</p><p class="calnote">Shared with Calendar · Aim for 15h a week for a cushion. Only logged hours count toward your goal.</p><h2>${esc(ppMonthName(ym))}</h2>
     <p class="muted">${ppPill(st)} ${esc(stSub)}</p></div>
   <div class="ppstats card">
     <div class="ppst1"><span class="lbl">Actual</span><b>${ppH(st.act)}</b><small>of ${ppH(st.min)} · plan ${ppH(st.plan)}</small></div>
@@ -5955,6 +5977,11 @@ function vPioneer(){const V=ppV(),ym=V.ym,doc=ppDoc(ym),P=ppS(),st=ppStats(ym,P)
     ${job?`<div class="ppst1"><span class="lbl">Redwood</span><b>${ppH(st.jobDone)}</b><small>of ${ppH(st.jobMin)}${st.jobPlan?' · '+ppH(st.jobPlan)+' planned':''}</small></div>`:''}
     <div class="ppst1 wide"><span class="lbl">Service year ${esc(Y.label)}</span><div class="prog"><div class="pbar"><i style="width:${Math.min(100,Y.ytd/Y.goal*100)}%"></i></div><span>${ppH(Y.ytd)} of ${ppH(Y.goal)} · projected ${ppH(Y.proj)}</span></div></div>
   </div>
+  <div class="card"><div class="seg3" role="tablist"><button role="tab" aria-selected="${V.view!=='week'}" data-ppview="month">Month</button><button role="tab" aria-selected="${V.view==='week'}" data-ppview="week">Week</button></div>
+    ${monthNav(ym,'ppm')}
+    ${V.view==='week'?ppWeekList(ym,doc):ppMonthGrid(ym,doc)}
+    <div class="pplegend">${Object.entries(PPKIND).filter(([k])=>(k!=='job'||job)&&(k!=='smpw'||P.feat.smpw!==false)).map(([k,l])=>`<span><i style="background:${PPCOL[k]}"></i>${esc(l)}</span>`).join('')}<span><i class="tent" style="--c:var(--mute)"></i>Proposed / tentative</span></div></div>
+  ${V.day?ppDayPanel(ym,doc,V.day):''}
   ${st.unmarked.length?`<div class="card ppnote"><b>${st.unmarked.length} past session${st.unmarked.length===1?'':'s'} to update</b><small>Tap a day to mark it completed, partly completed or missed.</small></div>`:''}
   <div class="card"><div class="chips">
     ${P.feat.plan!==false?`<button class="btn sm pri" data-ppgen="${ym}">${has?'Regenerate open sessions':'Plan this month'}</button><button class="btn sm" data-ppgen4="${plan4.join(',')}">Plan ${esc(parse(plan4[0]+'-01').toLocaleDateString(undefined,{month:'short'}))}–${esc(parse(plan4[3]+'-01').toLocaleDateString(undefined,{month:'short',year:'numeric'}))}</button>`:''}
@@ -5967,10 +5994,7 @@ function vPioneer(){const V=ppV(),ym=V.ym,doc=ppDoc(ym),P=ppS(),st=ppStats(ym,P)
   ${quietPlannerSummary(ym)}
   ${ym>=cur&&(doc.alt||[]).length&&st.proj<st.min?`<details class="quiet-options"><summary>Plan options</summary><div class="card">${doc.alt.map(a=>`<div class="ppalt"><span>${esc(a.t)}</span><button class="btn sm" data-ppvar="${ym}:${a.v}">Use this</button></div>`).join('')}</div></details>`:''}
   ${sug.length?`<div class="card"><h3 class="vh3" style="margin-top:0">Open times that fit</h3><p class="calnote" style="margin-top:0">${esc(PPSTATUS.adjust[1])} Nothing changes unless you add it.</p>${sug.map(s=>`<div class="ppalt"><span><b>${esc(fmtDate(s.d,{weekday:'short',month:'short',day:'numeric'}))} · ${esc(ppFmtT(s.t))}</b> ${esc(PPKIND[s.k])} · ${ppH(s.m/60)}${s.k==='smpw'?' · tentative':''}</span><button class="btn sm" data-ppsug="${ym}|${s.d}|${s.t}|${s.m}|${s.k}|${s.cat}">Add</button></div>`).join('')}</div>`:''}
-  <div class="card"><div class="seg3" role="tablist"><button role="tab" aria-selected="${V.view!=='week'}" data-ppview="month">Month</button><button role="tab" aria-selected="${V.view==='week'}" data-ppview="week">Week</button></div>
-    ${V.view==='week'?ppWeekList(ym,doc):ppMonthGrid(ym,doc)}
-    <div class="pplegend">${Object.entries(PPKIND).filter(([k])=>(k!=='job'||job)&&(k!=='smpw'||P.feat.smpw!==false)).map(([k,l])=>`<span><i style="background:${PPCOL[k]}"></i>${esc(l)}</span>`).join('')}<span><i class="tent" style="--c:var(--mute)"></i>Proposed / tentative</span></div></div>
-  ${V.day?ppDayPanel(ym,doc,V.day):''}${rwCalendarCard(V.day||ym+'-01',V.day||ym+'-01',false,ym)}
+  ${rwCalendarCard(V.day||ym+'-01',V.day||ym+'-01',false,ym)}
   <div class="chips"><button class="btn sm" data-ppday="${ym===cur?td:ym+'-01'}">＋ Log ministry</button></div>
   <details class="more"><summary>Service year ${esc(Y.label)}</summary><div class="card"><div class="ppyr">${Y.rows.map(r=>`<div class="${r.ym===cur?'cur':''}"><span>${esc(parse(r.ym+'-01').toLocaleDateString(undefined,{month:'short'}))}</span><b>${r.ym<=cur?ppH(r.act):'—'}</b>${r.ym>=cur?`<small>${ppH(r.proj)} proj.</small>`:''}</div>`).join('')}</div>
     <p class="calnote">${ppH(Y.ytd)} so far. ${Y.ytd>=Y.goal?'Service-year goal reached.':'About '+ppH(Math.round(Y.perMonth*4)/4)+' a month from here reaches '+ppH(Y.goal)+'.'} Every hour you give matters.</p></div></details>
@@ -6020,7 +6044,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   if('ppon' in D){const st=get('settings',setDef);st.pp=ppFill(st.pp||{},ppDefaults(wsOwnerDefaults()));st.pp.on=true;save('settings');S.tab='spiritual';S.ppv=true;render();scrollTo(0,0);return}
   if('ppoff' in D){if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Tap again to turn off (your records are kept)';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='Turn off the Pioneer Planner'}},4000);return}ppS().on=false;ppSave();S.ppv=false;render();return}
   if('ppclose' in D){S.ppv=false;render();scrollTo(0,0);return}
-  if(D.ppm){V.ym=ppAddM(V.ym,Number(D.ppm));V.day=null;V.wk=null;re();return}
+  if(D.ppm){V.ym=ppAddM(V.ym,Number(D.ppm));V.day=null;V.wk=null;turnMonth(b,re);return}
   if(D.ppview){V.view=D.ppview;re();return}
   if(D.ppwk){V.wk=addDays(V.wk||weekStart(ppYM(today())===V.ym?today():V.ym+'-01'),Number(D.ppwk));V.ym=ppYM(addDays(V.wk,3));re();return}
   if(D.ppday!=null){V.day=D.ppday||null;if(V.day&&ppYM(V.day)!==V.ym)V.ym=ppYM(V.day);S.ppedit=null;re();if(V.day)setTimeout(()=>{const p=document.querySelector('.ppday');p&&p.scrollIntoView({block:'nearest',behavior:'smooth'})},50);return}
