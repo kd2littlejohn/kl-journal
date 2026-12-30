@@ -62,6 +62,12 @@ with sync_playwright() as p:
         assert dialogs == [
             "Google Calendar could not be fully checked. Save to AXIS using the available schedule?"
         ] * 2
+        assert "37h / 48h" in card.inner_text()
+        pg.click("[data-rwdel]")
+        pg.click("[data-rwdel]")
+        assert "28h / 48h" in card.inner_text()
+        assert "12h / 48h" in card.inner_text()
+        assert pg.evaluate("ppStats('2027-01').jobPlan")==16
         print(f"PASS Redwood calendar at {width}px", flush=True)
         ctx.close()
     browser.close()
